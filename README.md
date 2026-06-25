@@ -28,6 +28,415 @@ src/
   utils/               Storage, date, and ID helpers
 ```
 
+
+## UI/UX Design System
+
+Japan Daily Buddy should feel like a **clean Japanese lifestyle app + friendly foreigner helper**. The design direction is not a government portal and not a complicated productivity app. It should feel like a calm personal assistant for surviving daily life in Japan.
+
+### Design Vibe
+
+```txt
+Clean Japanese lifestyle app + friendly foreigner helper
+
+A personal assistant for surviving daily life in Japan.
+```
+
+The UI should feel:
+
+- Simple
+- Mobile-first
+- Calm
+- Beginner-friendly
+- Trustworthy
+- Not too crowded
+- Easy to use even if the user is stressed, confused, or in a hurry
+
+Avoid making the app feel too formal, intimidating, or government-like. The app should guide the user step by step with short explanations, clear actions, and helpful reminders.
+
+### Suggested Color Palette
+
+Use soft Japan-inspired colors that feel warm, practical, and friendly.
+
+```ts
+export const Colors = {
+  primary: "#D94F45",        // soft Japan red
+  secondary: "#F7C873",      // warm yellow
+  background: "#FAF7F2",     // warm off-white
+  card: "#FFFFFF",
+
+  textPrimary: "#1F2937",
+  textSecondary: "#6B7280",
+
+  success: "#4CAF50",
+  warning: "#F59E0B",
+  danger: "#EF4444",
+
+  border: "#E5E7EB",
+
+  softRed: "#FDECEA",
+  softYellow: "#FFF4D6",
+  softGreen: "#EAF7EA",
+  softBlue: "#EAF3FF",
+};
+```
+
+### Color Usage Guide
+
+| Color | Usage |
+| --- | --- |
+| `primary` | Main buttons, selected tabs, important actions |
+| `secondary` | Friendly highlights, tips, warm helper cards |
+| `background` | Main app screen background |
+| `card` | Cards, panels, form containers |
+| `textPrimary` | Titles and important text |
+| `textSecondary` | Descriptions, helper text, subtitles |
+| `success` | Completed tasks, safe status, positive confirmation |
+| `warning` | Reminders, caution, upcoming tasks |
+| `danger` | Emergency actions, destructive actions, urgent warnings |
+| `border` | Card borders, dividers, input borders |
+
+### Typography
+
+Use system fonts first to keep the Expo MVP simple. The app should be readable and calm, especially for users who may be stressed or unfamiliar with Japan.
+
+```ts
+export const FontSize = {
+  xs: 12,
+  sm: 13,
+  md: 15,
+  lg: 18,
+  xl: 24,
+  xxl: 30,
+};
+```
+
+Recommended hierarchy:
+
+```txt
+Screen title: 24px, bold
+Section title: 18px, semibold
+Card title: 16px, semibold
+Body text: 14px to 15px
+Helper text: 13px
+Button text: 15px, semibold
+```
+
+### Spacing and Radius
+
+Use generous spacing so the app does not feel crowded.
+
+```ts
+export const Spacing = {
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 24,
+  xxl: 32,
+};
+
+export const Radius = {
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 20,
+  pill: 999,
+};
+```
+
+### Card Style
+
+Cards should be the main UI pattern. They should feel soft, organized, and easy to scan.
+
+```ts
+export const cardStyle = {
+  backgroundColor: "#FFFFFF",
+  borderRadius: 20,
+  padding: 16,
+  borderWidth: 1,
+  borderColor: "#E5E7EB",
+  shadowColor: "#000",
+  shadowOpacity: 0.04,
+  shadowRadius: 8,
+  elevation: 2,
+};
+```
+
+Each card should usually contain:
+
+```txt
+Icon
+Title
+One short description
+One clear action
+```
+
+Example:
+
+```txt
+Trash Reminder
+Burnable trash may be collected tomorrow morning.
+View trash guide
+```
+
+### Button Style
+
+Use clear but friendly buttons.
+
+Recommended button types:
+
+- Primary button: main action, red background
+- Secondary button: soft background, dark text
+- Outline button: less important actions
+- Danger button: emergency or delete actions only
+
+Button labels should be human and specific.
+
+Use:
+
+```txt
+Save my info
+View trash guide
+Copy phrase
+Add expense
+Check emergency steps
+```
+
+Avoid:
+
+```txt
+Submit
+Execute
+Proceed
+Confirm data
+```
+
+### App Navigation
+
+Use simple bottom tabs for the MVP.
+
+```txt
+Bottom Tabs
+  ├─ Home
+  ├─ Tools
+  ├─ Saved
+  └─ Settings
+```
+
+Recommended purpose:
+
+- **Home**: What the user needs today
+- **Tools**: All practical Japan helper modules
+- **Saved**: Saved address, phrases, document summaries, grocery scans, emergency contacts
+- **Settings**: Profile, language preference, privacy, developer notes, delete local data
+
+### Home Dashboard Layout
+
+The dashboard should not show all 13 modules at once. It should show the most useful daily information first.
+
+```txt
+Good morning, Ronnel
+Here’s what may help you today.
+
+[Today’s Reminder Card]
+Burnable trash may be collected tomorrow morning.
+Button: View trash guide
+
+[Quick Help Row]
+Document Help | Clinic Phrase | Emergency
+
+[Japan Life Cards]
+Expenses this week
+Move-in checklist progress
+Saved address
+
+[Common Tools]
+Garbage
+Train Pass
+Grocery Label
+Work Phrases
+```
+
+### Recommended Reusable UI Components
+
+Create these components first so the app stays consistent as modules grow.
+
+```txt
+src/components/ui/
+  ScreenContainer.tsx
+  AppCard.tsx
+  AppButton.tsx
+  AppTextInput.tsx
+  SectionHeader.tsx
+  InfoBanner.tsx
+  EmptyState.tsx
+  TagPill.tsx
+
+src/components/modules/
+  ModuleCard.tsx
+  ReminderCard.tsx
+  ProgressCard.tsx
+  ChecklistItem.tsx
+  PhraseCard.tsx
+  ExpenseItem.tsx
+```
+
+### Module UI Direction
+
+#### Garbage Helper
+
+The Garbage Helper should feel visual and easy to understand.
+
+Use category cards:
+
+```txt
+Burnable
+Plastic
+PET Bottles
+Cans
+Bottles
+Paper
+Oversized
+```
+
+Each card should show:
+
+```txt
+Collection day
+Example items
+Small warning note
+```
+
+#### Document Helper
+
+The Document Helper should feel safe and private.
+
+Recommended copy:
+
+```txt
+Paste Japanese text or upload a photo.
+We’ll help summarize it in simple English or Taglish.
+```
+
+Add a privacy note:
+
+```txt
+For the MVP, this uses mock results. Later, ask for confirmation before sending documents to AI.
+```
+
+#### Clinic Helper
+
+The Clinic Helper should be situation-based instead of form-heavy.
+
+Example situation cards:
+
+```txt
+I have a fever
+I have stomach pain
+I need medicine
+I have allergies
+I need to explain symptoms
+```
+
+Each result should show:
+
+```txt
+Japanese phrase
+Romaji
+English meaning
+Copy button
+```
+
+#### Expense Tracker
+
+The Expense Tracker should be simple and practical.
+
+Use simple categories:
+
+```txt
+Food
+Transport
+Rent
+Utilities
+Shopping
+Health
+Other
+```
+
+Dashboard summary example:
+
+```txt
+This week: ¥12,400
+Biggest category: Food
+```
+
+Avoid complex charts in the MVP. Use simple totals, category summaries, and progress bars first.
+
+#### Emergency Guide
+
+The Emergency Guide should be very clear and easy to access.
+
+Top emergency cards:
+
+```txt
+Call 119
+Call 110
+Nearest evacuation place
+Emergency bag checklist
+Embassy / important contacts
+```
+
+Use red only for urgent actions. Keep the rest of the screen calm and readable.
+
+### Writing and Copy Style
+
+The app should sound like a helpful friend, not a government form.
+
+Use:
+
+```txt
+No worries — we’ll guide you step by step.
+Save this so you can find it quickly later.
+Not sure what this means? Paste the Japanese text here.
+This is only a guide. For urgent situations, contact local authorities.
+```
+
+Avoid:
+
+```txt
+Input municipal information.
+Submit required data.
+Invalid operation.
+User must comply with procedure.
+```
+
+### Accessibility Guidelines
+
+- Use readable text sizes.
+- Keep strong contrast between text and background.
+- Do not rely on color alone for status.
+- Add labels to buttons and icons.
+- Make emergency actions large and easy to tap.
+- Keep forms short and split long workflows into steps.
+
+### Design Summary
+
+The app should look like:
+
+```txt
+Warm off-white background
+White rounded cards
+Soft Japan red buttons
+Warm yellow helper highlights
+Simple rounded icons
+Short explanations
+Big readable text
+Calm empty states
+Step-by-step screens
+```
+
+The goal is to make Japan Daily Buddy feel like a **friendly daily-life companion for foreigners in Japan**, especially Filipinos who need practical help with daily tasks.
+
 ## Suggested System Design
 
 The MVP should use a **local-first mobile architecture**. This means the app works even without an internet connection, saves important user data on the device first, and only uses cloud services later when the user enables sync, OCR, AI translation, or account features.
@@ -102,30 +511,349 @@ For the first MVP, avoid building a heavy backend too early. Keep the app useful
 
 Recommended approach:
 
-1. **Phase 1: Offline MVP**
-   - Use AsyncStorage.
-   - Use mock data.
-   - Use mock AI responses.
-   - No login required.
-   - Focus on useful daily-life workflows.
+### Phase 1: Offline Local-First MVP
 
-2. **Phase 2: Smart MVP**
-   - Add camera/photo picker.
-   - Add OCR for documents and grocery labels.
-   - Add push/local notifications for reminders.
-   - Add real AI through a secure backend or Supabase Edge Functions.
+**Goal:** Make the app useful without internet, login, real AI, OCR, or Supabase. The user should be able to open the app and get practical help immediately.
 
-3. **Phase 3: Cloud Sync**
-   - Add Supabase Auth.
-   - Sync user profiles, saved addresses, expenses, checklists, and reminders.
-   - Add server-side city/ward trash rules.
-   - Add user settings backup.
+**Main focus:** Build a polished local app foundation that feels calm, fast, and beginner-friendly.
 
-4. **Phase 4: Community and Personalization**
-   - Add city-specific tips.
-   - Add Filipino-friendly onboarding.
-   - Add Taglish/Japanese phrase packs.
-   - Add curated guides for moving, clinics, work, and emergencies.
+**What to build:**
+
+1. **Dashboard foundation**
+   - Show a friendly greeting and short daily summary.
+   - Show the next useful action, such as trash reminder, move-in task, emergency shortcut, or expense summary.
+   - Show a small quick-help row for urgent modules: Document Help, Clinic Phrase, and Emergency.
+   - Show a clean module grid for the rest of the tools.
+
+2. **Reusable UI system**
+   - Create shared components before improving every screen.
+   - Recommended components:
+     - `ScreenContainer`
+     - `AppCard`
+     - `AppButton`
+     - `AppTextInput`
+     - `SectionHeader`
+     - `InfoBanner`
+     - `ModuleCard`
+     - `ReminderCard`
+     - `ChecklistItem`
+     - `PhraseCard`
+     - `EmptyState`
+   - Keep styles consistent with the soft Japan-inspired design system.
+
+3. **Local profile and settings**
+   - Save display name, language preference, prefecture, city, ward, and reminder preferences locally.
+   - Add a Settings screen with:
+     - Language mode: English or Taglish
+     - City/ward setting
+     - Privacy note
+     - Delete local data button
+     - Developer notes for future integrations
+
+4. **Core local modules**
+   - Make these modules usable first because they do not require real AI:
+     - Emergency checklist
+     - Apartment move-in checklist
+     - Saved address formatter
+     - Expense tracker
+     - Garbage helper with mock city rules
+   - Each module should have loading, empty, and saved states.
+
+5. **Mock AI modules**
+   - Keep document helper, conversation helper, clinic helper, grocery label scanner, and work phrase practice using mock AI services.
+   - Display clear MVP notes such as: “This is a sample result for now.”
+   - Prepare result UI so real AI can replace mock output later without redesigning the screen.
+
+**Data storage:**
+
+- Use `AsyncStorage` only.
+- Use centralized storage keys from `src/constants/storageKeys.ts`.
+- Use hooks like `useStoredState`, `useChecklist`, and `useExpenses` to avoid repeating storage logic inside screens.
+
+**Success criteria:**
+
+- App can run without internet.
+- No login is required.
+- All main screens are reachable through Expo Router.
+- Dashboard shows useful local data.
+- Expenses, checklists, saved address, and settings persist after closing the app.
+- `npm run typecheck` passes.
+
+**Avoid in this phase:**
+
+- Do not add Supabase yet.
+- Do not add real OpenAI calls yet.
+- Do not add paid OCR APIs yet.
+- Do not add push notifications yet.
+- Do not overbuild admin panels or backend services.
+
+### Phase 2: Device Features MVP
+
+**Goal:** Add useful phone features while still keeping the app mostly local-first.
+
+**Main focus:** Let users interact with real-world Japan tasks using their phone camera, photo picker, and local reminders.
+
+**What to build:**
+
+1. **Photo picker for document and grocery modules**
+   - Use Expo Image Picker first before adding complex camera flows.
+   - Allow users to select a photo of a Japanese document or grocery label.
+   - Show image preview before processing.
+   - For now, pass mock extracted text into the existing mock AI functions.
+
+2. **Camera-ready service structure**
+   - Add service files that can later be replaced by real OCR:
+     - `src/services/ocr/mockOcr.ts`
+     - `src/services/ocr/ocrService.ts`
+   - Keep the screen logic separate from OCR logic.
+
+3. **Local notifications**
+   - Add Expo local notifications for reminders.
+   - Start with:
+     - Trash reminder evening before collection day
+     - Trash reminder morning of collection day
+     - Move-in checklist due date reminder
+     - Emergency bag monthly check reminder
+   - Ask permission clearly and explain why reminders are useful.
+
+4. **Better saved results**
+   - Save useful generated content locally:
+     - Document summaries
+     - Clinic phrases
+     - Conversation phrases
+     - Grocery scan results
+     - Work phrases
+   - Add a simple Saved screen to view them.
+
+**Success criteria:**
+
+- User can select an image from their phone.
+- App can show mock OCR and mock AI results from that image flow.
+- User can enable and disable local reminders.
+- Saved results are available offline.
+- Permission prompts are friendly and not forced.
+
+**Avoid in this phase:**
+
+- Do not send private images to external APIs yet.
+- Do not store real API keys in the app.
+- Do not require account creation.
+- Do not make notifications too frequent or annoying.
+
+### Phase 3: Secure Smart MVP
+
+**Goal:** Replace mock AI and mock OCR with real AI/OCR through a secure backend layer.
+
+**Main focus:** Add intelligence without exposing API keys or sending private user data without consent.
+
+**What to build:**
+
+1. **Backend or Supabase Edge Functions**
+   - Add a secure backend layer for AI requests.
+   - Recommended function names:
+     - `call-openai`
+     - `ocr-document`
+     - `translate-phrase`
+     - `analyze-grocery-label`
+   - The mobile app should call your backend, not OpenAI or Google Vision directly.
+
+2. **Real document helper**
+   - Extract Japanese text from an image or pasted text.
+   - Return:
+     - Simple summary
+     - English or Taglish explanation
+     - Important fields
+     - Suggested next action
+     - Safety disclaimer
+
+3. **Real conversation and clinic phrase helper**
+   - Generate Japanese phrases with:
+     - Japanese text
+     - Romaji pronunciation
+     - English/Taglish meaning
+     - Polite version
+     - Simple version
+     - Copy button
+
+4. **Real grocery label helper**
+   - Extract ingredients and warnings.
+   - Support user allergy notes later.
+   - Use safe wording and avoid medical certainty.
+
+5. **Consent and privacy flow**
+   - Before sending text or images to AI, show a clear confirmation.
+   - Example: “This will send the selected text/image to an AI service for analysis.”
+   - Allow users to cancel.
+
+**Success criteria:**
+
+- Real AI calls are handled only through backend or Edge Functions.
+- No API keys are stored in the mobile app.
+- User sees a privacy confirmation before AI processing.
+- AI responses use structured JSON so the UI stays stable.
+- Errors show friendly fallback messages.
+
+**Avoid in this phase:**
+
+- Do not make AI results sound official or guaranteed.
+- Do not replace emergency, medical, legal, or immigration advice with AI-only answers.
+- Do not save sensitive AI history to the cloud without user consent.
+
+### Phase 4: Cloud Sync and Account MVP
+
+**Goal:** Let users back up and sync important data across devices.
+
+**Main focus:** Add accounts only after the local app is already useful.
+
+**What to build:**
+
+1. **Supabase Auth**
+   - Add optional login.
+   - Continue allowing guest/local mode.
+   - Use Supabase Auth only when the user wants backup or sync.
+
+2. **Cloud database tables**
+   - Sync these first:
+     - User profile
+     - Saved addresses
+     - Expenses
+     - Checklist items
+     - Trash settings
+     - AI history if user allows it
+
+3. **Sync strategy**
+   - Keep AsyncStorage as the local cache.
+   - On login, upload local data to Supabase after confirmation.
+   - On app start, pull latest cloud data if logged in.
+   - Track `updatedAt` fields to prevent overwriting newer data.
+
+4. **Data controls**
+   - Add:
+     - Export local data
+     - Delete local data
+     - Delete cloud account data
+     - Turn cloud sync on/off
+
+**Success criteria:**
+
+- App still works without login.
+- Logged-in users can back up and restore data.
+- User can control what gets synced.
+- Local data and cloud data do not conflict silently.
+
+**Avoid in this phase:**
+
+- Do not force sign-up during onboarding.
+- Do not sync sensitive document or clinic content by default.
+- Do not make the app dependent on internet connection.
+
+### Phase 5: Japan-Specific Data and Personalization
+
+**Goal:** Make the app more useful for real daily life in Japan by adding better local data and Filipino-friendly guidance.
+
+**Main focus:** Improve usefulness based on location, language, and common foreigner situations.
+
+**What to build:**
+
+1. **City/ward-specific trash data**
+   - Start with a small manually curated dataset.
+   - Add prefecture, city, ward, trash category, collection days, notes, and example items.
+   - Show a disclaimer that users should confirm with their city/ward website.
+
+2. **Filipino-friendly onboarding**
+   - Ask only a few questions:
+     - Are you already in Japan or moving soon?
+     - Which prefecture/city/ward?
+     - Preferred language: English or Taglish?
+     - Main concern: trash, documents, clinic, work, expenses, emergency, apartment?
+
+3. **Phrase packs**
+   - Add common phrase packs:
+     - City hall
+     - Clinic
+     - Train station
+     - Convenience store
+     - Apartment move-in
+     - Part-time work
+     - Emergency
+
+4. **Curated daily-life guides**
+   - Add simple step-by-step guides:
+     - First week in Japan
+     - Moving into an apartment
+     - Visiting city hall
+     - Opening a bank account
+     - Getting a SIM card
+     - Going to a clinic
+
+5. **Personalized dashboard**
+   - Show cards based on the user’s situation.
+   - Example:
+     - Moving soon: show move-in tasks first.
+     - Living in Japan: show trash, expenses, phrases, and emergency shortcuts first.
+     - Working part-time: show work phrase practice and schedule reminders.
+
+**Success criteria:**
+
+- The app feels more specific to real life in Japan.
+- Filipino users can understand the app quickly through English/Taglish guidance.
+- Users see fewer irrelevant modules on the dashboard.
+- City/ward data is clearly marked as guide-only unless officially verified.
+
+**Avoid in this phase:**
+
+- Do not claim trash rules are official unless sourced and verified.
+- Do not overload onboarding with too many questions.
+- Do not hide important emergency information behind personalization.
+
+### Recommended Build Order
+
+Use this order to keep the MVP practical and manageable:
+
+```txt
+1. Shared design system and reusable UI components
+2. Expo Router navigation and bottom tabs
+3. Dashboard
+4. Settings and local profile
+5. Emergency checklist
+6. Move-in checklist
+7. Saved address formatter
+8. Expense tracker
+9. Garbage helper with mock city rules
+10. Clinic phrase helper with mock responses
+11. Conversation helper with mock responses
+12. Work phrase practice
+13. Document helper with mock text input
+14. Grocery label helper with mock text input
+15. Saved screen for local saved results
+16. Image picker and mock OCR flow
+17. Local notifications
+18. Secure AI backend or Supabase Edge Functions
+19. Optional Supabase Auth and cloud sync
+20. City/ward-specific data and personalization
+```
+
+### Codex Implementation Rule
+
+When using Codex, ask it to implement only **one phase or one module at a time**.
+
+Good Codex task format:
+
+```txt
+Improve the Japan Daily Buddy Dashboard only.
+
+Requirements:
+- Keep React Native + Expo + TypeScript.
+- Keep Expo Router.
+- Keep AsyncStorage local-first.
+- Use the existing design system colors.
+- Use reusable components from src/components.
+- Do not add Supabase.
+- Do not add real AI.
+- Do not install unnecessary dependencies.
+- Run npm run typecheck and fix errors.
+- Summarize changed files.
+```
 
 ## Proposed Folder Structure Upgrade
 
