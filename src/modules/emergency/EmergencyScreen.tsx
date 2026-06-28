@@ -1,0 +1,453 @@
+import { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+
+import { AppButton } from '@/components/ui/AppButton';
+import { AppCard } from '@/components/ui/AppCard';
+import { InfoBanner } from '@/components/ui/InfoBanner';
+import { ScreenContainer } from '@/components/ui/ScreenContainer';
+import { SectionHeader } from '@/components/ui/SectionHeader';
+import { STORAGE_KEYS } from '@/constants/storageKeys';
+import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
+import { MOCK_EMERGENCY_GUIDE } from '@/data/mockEmergencyItems';
+import { useStoredState } from '@/hooks/useStoredState';
+import type { EmergencyChecklistItem, EmergencyNumber } from '@/modules/emergency/emergency.types';
+import { normalizeStringArray } from '@/utils/storageNormalizers';
+
+const EMPTY_COMPLETED_IDS: string[] = [];
+
+function includesItem(completedIds: string[], itemId: string) {
+  return completedIds.includes(itemId);
+}
+
+function EmergencyNumberCard({ item }: { item: EmergencyNumber }) {
+  const [dialError, setDialError] = useState<string | null>(null);
+
+  const handleOpenDialer = async () => {
+    setDialError(null);
+
+    try {
+      const url = `tel:${item.number}`;
+      const canOpen = await Linking.canOpenURL(url);
+
+      if (!canOpen) {
+        setDialError('This device could not open the phone dialer.');
+        return;
+      }
+
+      await Linking.openURL(url);
+    } catch {
+      setDialError('The phone dialer could not be opened. Dial the number manually if needed.');
+    }
+  };
+
+  return (
+    <AppCard style={styles.emergencyNumberCard}>
+      <View style={styles.numberHeader}>
+        <View style={styles.numberPill}>
+          <Text style={styles.numberText}>{item.number}</Text>
+        </View>
+        <View style={styles.numberCopy}>
+          <Text style={styles.emergencyTitle}>{item.title}</Text>
+          <Text style={styles.emergencyDescription}>{item.description}</Text>
+        </View>
+      </View>
+
+      {dialError ? (
+        <InfoBanner variant="warning" title="Dialer not opened" description={dialError} />
+      ) : null}
+
+      <AppButton
+        accessibilityLabel={item.buttonLabel}
+        accessibilityHint={`Opens your phone dialer with ${item.number}. It does not automatically place the call.`}
+        fullWidth
+        variant="danger"
+        onPress={() => void handleOpenDialer()}>
+        {item.buttonLabel}
+      </AppButton>
+    </AppCard>
+  );
+}
+
+function ChecklistRow({
+  item,
+  isCompleted,
+  isSaving,
+  onToggle,
+}: {
+  item: EmergencyChecklistItem;
+  isCompleted: boolean;
+  isSaving: boolean;
+  onToggle: (itemId: string) => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={item.label}
+      accessibilityHint={
+        isCompleted
+          ? 'Marks this emergency bag item as not done'
+          : 'Marks this emergency bag item as done'
+      }
+      accessibilityState={{ checked: isCompleted, disabled: isSaving }}
+      disabled={isSaving}
+      onPress={() => onToggle(item.id)}
+      style={({ pressed }) => [
+        styles.checklistRow,
+        isCompleted && styles.checklistRowCompleted,
+        pressed && !isSaving && styles.checklistRowPressed,
+        isSaving && styles.savingDisabled,
+      ]}>
+      <View style={[styles.checkbox, isCompleted && styles.checkboxCompleted]}>
+        <Text style={[styles.checkboxMark, isCompleted && styles.checkboxMarkCompleted]}>
+          {isCompleted ? '✓' : ''}
+        </Text>
+      </View>
+      <View style={styles.checklistCopy}>
+        <Text style={styles.checklistLabel}>{item.label}</Text>
+        {item.description ? <Text style={styles.checklistDescription}>{item.description}</Text> : null}
+      </View>
+    </Pressable>
+  );
+}
+
+export function EmergencyScreen() {
+  const router = useRouter();
+  const {
+    value: completedIds,
+    isLoading,
+    isSaving,
+    error,
+    save,
+  } = useStoredState<string[]>(STORAGE_KEYS.EMERGENCY_CHECKLIST, EMPTY_COMPLETED_IDS);
+  const data = MOCK_EMERGENCY_GUIDE;
+  const safeCompletedIds = normalizeStringArray(completedIds);
+  const completedCount = useMemo(
+    () => data.bagChecklist.filter((item) => includesItem(safeCompletedIds, item.id)).length,
+    [safeCompletedIds, data.bagChecklist],
+  );
+  const progressPercent = data.bagChecklist.length
+    ? Math.round((completedCount / data.bagChecklist.length) * 100)
+    : 0;
+
+  const handleToggleChecklistItem = (itemId: string) => {
+    const nextCompletedIds = includesItem(safeCompletedIds, itemId)
+      ? safeCompletedIds.filter((completedId) => completedId !== itemId)
+      : [...safeCompletedIds, itemId];
+
+    void save(nextCompletedIds);
+  };
+
+  return (
+    <ScreenContainer contentContainerStyle={styles.screenContent}>
+      <View style={styles.titleBlock}>
+        <Text accessibilityRole="header" style={styles.screenTitle}>
+          Emergency Guide
+        </Text>
+        <Text style={styles.screenSubtitle}>
+          Quick numbers and a simple preparedness checklist for living in Japan.
+        </Text>
+      </View>
+
+      <InfoBanner
+        variant="danger"
+        title="This is only a guide"
+        description="For urgent situations, contact local authorities. Do not wait for this app if someone is in immediate danger."
+      />
+
+      <View style={styles.section}>
+        <SectionHeader
+          title="Emergency numbers"
+          description="Tap only when you are ready to open your phone dialer."
+        />
+        <View style={styles.numberGrid}>
+          {data.emergencyNumbers.map((item) => (
+            <EmergencyNumberCard item={item} key={item.id} />
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeader
+          title="Emergency bag checklist"
+          description="Mark what you already have. This progress is saved on your device."
+        />
+
+        {error ? (
+          <InfoBanner variant="warning" title="Checklist storage issue" description={error} />
+        ) : null}
+
+        <AppCard style={styles.progressCard}>
+          {isLoading ? (
+            <View style={styles.loadingRow}>
+              <ActivityIndicator color={Colors.light.primary} />
+              <Text style={styles.helperText}>Loading checklist progress…</Text>
+            </View>
+          ) : (
+            <>
+              <View style={styles.progressHeader}>
+                <View>
+                  <Text style={styles.progressTitle}>
+                    {completedCount} of {data.bagChecklist.length} ready
+                  </Text>
+                  <Text style={styles.helperText}>
+                    {progressPercent}% of your sample emergency bag list is checked.
+                  </Text>
+                </View>
+                {isSaving ? <ActivityIndicator color={Colors.light.primary} /> : null}
+              </View>
+              <View
+                accessibilityLabel={`${progressPercent} percent of emergency bag checklist complete`}
+                accessibilityRole="progressbar"
+                accessibilityValue={{ min: 0, max: 100, now: progressPercent }}
+                style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${progressPercent}%` }]} />
+              </View>
+            </>
+          )}
+        </AppCard>
+
+        {!isLoading ? (
+          <View style={styles.checklist}>
+            {data.bagChecklist.map((item) => (
+              <ChecklistRow
+                key={item.id}
+                item={item}
+                isCompleted={includesItem(safeCompletedIds, item.id)}
+                isSaving={isSaving}
+                onToggle={handleToggleChecklistItem}
+              />
+            ))}
+          </View>
+        ) : null}
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeader
+          title="Important contacts to prepare"
+          description="These are mock reminders for contacts you may want to save somewhere easy to reach."
+        />
+        <View style={styles.contactList}>
+          {data.importantContacts.map((contact) => (
+            <AppCard key={contact.id} style={styles.contactCard}>
+              <Text style={styles.contactLabel}>{contact.label}</Text>
+              <Text style={styles.contactDescription}>{contact.description}</Text>
+              {contact.example ? <Text style={styles.contactExample}>{contact.example}</Text> : null}
+            </AppCard>
+          ))}
+        </View>
+      </View>
+
+      <AppButton
+        accessibilityHint="Returns to the Japan Life Dashboard"
+        fullWidth
+        variant="outline"
+        onPress={() => router.push('/')}>
+        Back to Dashboard
+      </AppButton>
+    </ScreenContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  screenContent: {
+    paddingTop: Platform.select({ web: 96, default: Spacing.lg }),
+    paddingBottom: Spacing.xxl + 80,
+    gap: Spacing.xl,
+  },
+  titleBlock: {
+    gap: Spacing.xs,
+  },
+  screenTitle: {
+    color: Colors.light.textPrimary,
+    fontSize: FontSize.xl,
+    lineHeight: 31,
+    fontWeight: '700',
+  },
+  screenSubtitle: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.md,
+    lineHeight: 22,
+  },
+  section: {
+    gap: Spacing.md,
+  },
+  numberGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.md,
+  },
+  emergencyNumberCard: {
+    flexGrow: 1,
+    flexBasis: 270,
+    gap: Spacing.lg,
+    borderColor: Colors.light.softRed,
+  },
+  numberHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+  },
+  numberPill: {
+    minWidth: 82,
+    minHeight: 64,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.md,
+    backgroundColor: Colors.light.danger,
+    borderRadius: Radius.lg,
+  },
+  numberText: {
+    color: Colors.light.card,
+    fontSize: FontSize.xxl,
+    lineHeight: 38,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  numberCopy: {
+    flex: 1,
+    gap: Spacing.xs,
+  },
+  emergencyTitle: {
+    color: Colors.light.textPrimary,
+    fontSize: FontSize.lg,
+    lineHeight: 24,
+    fontWeight: '700',
+  },
+  emergencyDescription: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.md,
+    lineHeight: 22,
+  },
+  progressCard: {
+    gap: Spacing.lg,
+  },
+  loadingRow: {
+    minHeight: 72,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.md,
+  },
+  progressHeader: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+  },
+  progressTitle: {
+    color: Colors.light.textPrimary,
+    fontSize: FontSize.lg,
+    lineHeight: 24,
+    fontWeight: '700',
+  },
+  helperText: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+  },
+  progressTrack: {
+    height: 10,
+    overflow: 'hidden',
+    backgroundColor: Colors.light.border,
+    borderRadius: Radius.pill,
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: Colors.light.primary,
+    borderRadius: Radius.pill,
+  },
+  checklist: {
+    gap: Spacing.sm,
+  },
+  checklistRow: {
+    minHeight: 68,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: Spacing.md,
+    gap: Spacing.md,
+    backgroundColor: Colors.light.card,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    borderRadius: Radius.lg,
+  },
+  checklistRowCompleted: {
+    backgroundColor: Colors.light.softGreen,
+    borderColor: Colors.light.success,
+  },
+  checklistRowPressed: {
+    backgroundColor: Colors.light.softYellow,
+  },
+  savingDisabled: {
+    opacity: 0.7,
+  },
+  checkbox: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: Colors.light.border,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.light.card,
+  },
+  checkboxCompleted: {
+    borderColor: Colors.light.success,
+    backgroundColor: Colors.light.success,
+  },
+  checkboxMark: {
+    color: Colors.light.card,
+    fontSize: FontSize.lg,
+    lineHeight: 24,
+    fontWeight: '800',
+  },
+  checkboxMarkCompleted: {
+    color: Colors.light.card,
+  },
+  checklistCopy: {
+    flex: 1,
+    gap: Spacing.xs,
+  },
+  checklistLabel: {
+    color: Colors.light.textPrimary,
+    fontSize: FontSize.md,
+    lineHeight: 22,
+    fontWeight: '700',
+  },
+  checklistDescription: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+  },
+  contactList: {
+    gap: Spacing.sm,
+  },
+  contactCard: {
+    gap: Spacing.xs,
+  },
+  contactLabel: {
+    color: Colors.light.textPrimary,
+    fontSize: FontSize.md,
+    lineHeight: 22,
+    fontWeight: '700',
+  },
+  contactDescription: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+  },
+  contactExample: {
+    color: Colors.light.primary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+    fontWeight: '600',
+  },
+});
