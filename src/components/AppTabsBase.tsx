@@ -1,69 +1,115 @@
-import { Link, Slot, usePathname, type Href } from 'expo-router';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { Slot, usePathname, useRouter, type Href } from 'expo-router';
 import { Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
 
-import { Colors, FontSize, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
 
-const MODULE_ROUTES = new Set([
-  '/emergency',
-  '/move-in',
-  '/expenses',
-  '/garbage',
-  '/clinic',
-  '/conversation',
-  '/work-phrases',
-  '/document',
-  '/grocery',
-]);
+type TabIcon = {
+  name: SymbolViewProps['name'];
+  fallback: string;
+};
 
-const TABS: { label: string; href: Href; match: string }[] = [
-  { label: 'Home', href: '/' as Href, match: '/' },
-  { label: 'Tools', href: '/tools' as Href, match: '/tools' },
-  { label: 'Saved', href: '/saved' as Href, match: '/saved' },
-  { label: 'Settings', href: '/settings' as Href, match: '/settings' },
+type AppTab = {
+  label: string;
+  href: Href;
+  match: string;
+  icon: TabIcon;
+};
+
+const TABS: AppTab[] = [
+  {
+    label: 'Home',
+    href: '/' as Href,
+    match: '/',
+    icon: {
+      name: { ios: 'house.fill', android: 'home', web: 'home' },
+      fallback: 'H',
+    },
+  },
+  {
+    label: 'Tools',
+    href: '/tools' as Href,
+    match: '/tools',
+    icon: {
+      name: { ios: 'square.grid.2x2.fill', android: 'apps', web: 'apps' },
+      fallback: 'T',
+    },
+  },
+  {
+    label: 'Saved',
+    href: '/saved' as Href,
+    match: '/saved',
+    icon: {
+      name: { ios: 'bookmark.fill', android: 'bookmark', web: 'bookmark' },
+      fallback: 'S',
+    },
+  },
+  {
+    label: 'Settings',
+    href: '/settings' as Href,
+    match: '/settings',
+    icon: {
+      name: { ios: 'gearshape.fill', android: 'settings', web: 'settings' },
+      fallback: 'G',
+    },
+  },
 ];
+
+function TabSymbol({ icon, color }: { icon: TabIcon; color: string }) {
+  return (
+    <SymbolView
+      name={icon.name}
+      fallback={<Text style={[styles.symbolFallback, { color }]}>{icon.fallback}</Text>}
+      size={18}
+      tintColor={color}
+    />
+  );
+}
 
 export default function AppTabsBase() {
   const pathname = usePathname();
+  const router = useRouter();
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
-  const shouldHideTabs = MODULE_ROUTES.has(pathname);
 
   return (
     <View style={styles.root}>
       <Slot />
-      {shouldHideTabs ? null : (
-        <View pointerEvents="box-none" style={styles.tabBarContainer}>
-          <View style={[styles.tabBar, { backgroundColor: colors.backgroundElement }]}>
-            <Text style={[styles.brandText, { color: colors.text }]}>Japan Daily Buddy</Text>
-            <View style={styles.tabList}>
-              {TABS.map((tab) => {
-                const isActive = pathname === tab.match;
+    <View pointerEvents="box-none" style={styles.tabBarContainer}>
+        <View
+          style={[
+            styles.tabBar,
+            {
+              backgroundColor: colors.backgroundElement,
+              borderColor: colors.border,
+            },
+          ]}>
+          {TABS.map((tab) => {
+            const isActive = pathname === tab.match;
+            const contentColor = isActive ? colors.card : colors.primary;
 
-                return (
-                  <Link key={tab.match} href={tab.href} asChild>
-                    <Pressable
-                      accessibilityRole="link"
-                      accessibilityState={{ selected: isActive }}
-                      style={({ pressed }) => [
-                        styles.tabButton,
-                        { backgroundColor: isActive ? colors.backgroundSelected : colors.card },
-                        pressed && styles.pressed,
-                      ]}>
-                      <Text
-                        style={[
-                          styles.tabLabel,
-                          { color: isActive ? colors.textPrimary : colors.textSecondary },
-                        ]}>
-                        {tab.label}
-                      </Text>
-                    </Pressable>
-                  </Link>
-                );
-              })}
-            </View>
-          </View>
+            return (
+              <Pressable
+                aria-current={isActive ? 'page' : undefined}
+                key={tab.match}
+                accessibilityLabel={tab.label}
+                accessibilityRole="link"
+                accessibilityState={{ selected: isActive }}
+                onPress={() => router.push(tab.href)}
+                style={({ pressed }) => [
+                  styles.tabButton,
+                  isActive && [styles.tabButtonActive, { backgroundColor: colors.primary }],
+                  pressed && styles.pressed,
+                ]}>
+                <TabSymbol icon={tab.icon} color={contentColor} />
+                {isActive ? (
+                  <Text style={[styles.tabLabel, { color: contentColor }]}>{tab.label}</Text>
+                ) : null}
+              </Pressable>
+            );
+          })}
         </View>
-      )}
+      </View>
     </View>
   );
 }
@@ -81,42 +127,32 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
   tabBar: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    minHeight: 64,
+    minHeight: 58,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.md,
-    padding: Spacing.sm,
-    borderRadius: Radius.xl,
+    gap: Spacing.xs,
+    padding: Spacing.xs,
+    borderRadius: Radius.pill,
     borderWidth: 1,
-    borderColor: Colors.light.border,
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.1,
+    shadowRadius: 14,
     elevation: 4,
   },
-  brandText: {
-    flex: 1,
-    paddingLeft: Spacing.sm,
-    fontSize: FontSize.sm,
-    lineHeight: 19,
-    fontWeight: '700',
-  },
-  tabList: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'flex-end',
-    gap: Spacing.xs,
-  },
   tabButton: {
-    minHeight: 40,
-    minWidth: 72,
+    width: 44,
+    height: 44,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: Radius.pill,
+  },
+  tabButtonActive: {
+    width: 'auto',
+    minWidth: 94,
+    gap: Spacing.xs,
     paddingHorizontal: Spacing.md,
-    borderRadius: Radius.md,
   },
   pressed: {
     opacity: 0.72,
@@ -125,5 +161,10 @@ const styles = StyleSheet.create({
     fontSize: FontSize.sm,
     lineHeight: 19,
     fontWeight: '700',
+  },
+  symbolFallback: {
+    fontSize: FontSize.sm,
+    lineHeight: 18,
+    fontWeight: '800',
   },
 });
