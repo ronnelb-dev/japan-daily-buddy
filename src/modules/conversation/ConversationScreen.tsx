@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 
 import { PhraseCard } from '@/components/modules/PhraseCard';
@@ -13,17 +13,28 @@ import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
 import { MOCK_CONVERSATION_PHRASES } from '@/data/mockConversationPhrases';
 import { useSavedPhrases } from '@/hooks/useSavedPhrases';
+import { useAiHistory } from '@/hooks/useAiHistory';
+import { useAiSettings } from '@/hooks/useAiSettings';
+import { useAiUsageLimits } from '@/hooks/useAiUsageLimits';
 import type {
   ConversationPhrase,
   ConversationPhraseCategory,
   ConversationPoliteLevel,
   ConversationTone,
 } from '@/modules/conversation/conversation.types';
+import {
+  generateConversationHelpWithGemini,
+  canUseGeminiBackend,
+  isGeminiNetworkAvailable,
+} from '@/services/api/aiClient';
 import { mockConversationHelp, mockSearchConversationPhrases } from '@/services/mockAi';
 import { copyPhraseToClipboard } from '@/services/phraseClipboard';
+import { AI_USAGE_LIMIT_REACHED_MESSAGE } from '@/constants/aiUsage';
 
 const INFO_MESSAGE =
   'This is mock language help for daily life in Japan. Please confirm important details with a trusted person or official staff.';
+const GEMINI_CONFIRMATION_MESSAGE =
+  'This will send your conversation request to Gemini AI. Please avoid sharing sensitive personal information.';
 
 const CATEGORY_LABELS: Record<ConversationPhraseCategory, string> = {
   travel: 'Travel',
@@ -53,23 +64,45 @@ const TONE_LABELS: Record<ConversationTone, string> = {
 
 export function ConversationScreen() {
   const router = useRouter();
+  const { value: aiSettings } = useAiSettings();
+  const { addAiHistoryItem } = useAiHistory();
   const [situation, setSituation] = useState('asking for help politely');
   const [message, setMessage] = useState('Can you help me?');
+  const [languageMode, setLanguageMode] = useState<'english' | 'taglish'>('english');
   const [tone, setTone] = useState<ConversationTone>('polite');
   const [generatedResult, setGeneratedResult] = useState(() =>
     mockConversationHelp({ situation, message, tone }),
   );
+  const [geminiResult, setGeminiResult] = useState<{
+    japanesePhrase: string;
+    romaji: string;
+    englishMeaning: string;
+    taglishMeaning?: string;
+    suggestedReplies: string[];
+    usageNotes: string[];
+    warnings: string[];
+    disclaimer: string;
+  } | null>(null);
+  const [analysisSource, setAnalysisSource] = useState<'mock' | 'gemini' | null>('mock');
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<ConversationPhraseCategory | 'all'>('all');
   const [selectedPoliteLevel, setSelectedPoliteLevel] = useState<ConversationPoliteLevel | 'all'>('all');
   const [copiedPhraseId, setCopiedPhraseId] = useState<string | null>(null);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
+  const [mockError, setMockError] = useState<string | null>(null);
+  const [geminiError, setGeminiError] = useState<string | null>(null);
+  const [status, setStatus] = useState<'idle' | 'mockLoading' | 'geminiLoading'>('idle');
   const {
     isSaving: isSavingPhrase,
     error: savedPhraseError,
     isPhraseSaved,
     toggleSavedPhrase,
   } = useSavedPhrases();
+  const { canUseTextAi, incrementTextUsage, getRemainingTextRequests } =
+    useAiUsageLimits();
+  const realAiEnabled = aiSettings.realAiEnabled;
+  const requireConfirmationBeforeSending = aiSettings.requireConfirmationBeforeSending;
+  const geminiBackendAvailable = canUseGeminiBackend();
 
   const searchResults = useMemo(() => {
     return mockSearchConversationPhrases(query).filter((phrase) => {
@@ -82,9 +115,115 @@ export function ConversationScreen() {
   }, [query, selectedCategory, selectedPoliteLevel]);
 
   const handleGeneratePhrase = () => {
-    setGeneratedResult(mockConversationHelp({ situation, message, tone }));
+    const nextResult = mockConversationHelp({ situation, message, tone });
+    setGeneratedResult(nextResult);
     setCopyMessage(null);
+    setAnalysisSource('mock');
+    setMockError(null);
+    void addAiHistoryItem({
+      sourceModule: 'conversation',
+      resultSource: 'mock',
+      title: `Conversation helper: ${situation.trim() || 'Mock result'}`,
+      inputPreview: `${situation.trim()} ${message.trim()}`.trim().slice(0, 120),
+      resultPreview: nextResult.phrase.englishMeaning.slice(0, 160),
+      warnings: nextResult.phrase.notes ? [nextResult.phrase.notes] : undefined,
+    });
   };
+
+  const handleGenerateGemini = async () => {
+    if (!realAiEnabled || !geminiBackendAvailable) {
+      setGeminiError('Gemini AI is not enabled in settings or not configured in this build yet.');
+      return;
+    }
+
+    if (!canUseTextAi()) {
+      setGeminiError(AI_USAGE_LIMIT_REACHED_MESSAGE);
+      return;
+    }
+
+    const trimmedSituation = situation.trim();
+    const trimmedMessage = message.trim();
+
+    if (!trimmedSituation || !trimmedMessage) {
+      setGeminiError('Enter both a situation and a message first.');
+      return;
+    }
+
+    setGeminiError(null);
+    setMockError(null);
+
+    if (requireConfirmationBeforeSending) {
+      const confirmed = await confirmGeminiSend();
+      if (!confirmed) return;
+    }
+
+    if (!(await isGeminiNetworkAvailable())) {
+      setGeminiError('You appear to be offline. Please reconnect and try again, or use mock mode.');
+      return;
+    }
+
+    setStatus('geminiLoading');
+
+    try {
+      const result = await generateConversationHelpWithGemini({
+        situation: trimmedSituation,
+        userMessage: trimmedMessage,
+        tone,
+        languageMode,
+      });
+
+      setGeminiResult(result);
+      setAnalysisSource('gemini');
+      const usageUpdated = await incrementTextUsage();
+      if (!usageUpdated) {
+        setGeminiError('Gemini AI usage could not be updated. Please try again.');
+      }
+      void addAiHistoryItem({
+        sourceModule: 'conversation',
+        resultSource: 'geminiText',
+        title: `Conversation helper: ${trimmedSituation}`,
+        inputPreview: `${trimmedSituation} ${trimmedMessage}`.trim().slice(0, 120),
+        resultPreview: result.englishMeaning.slice(0, 160),
+        warnings: result.warnings.slice(0, 3),
+        disclaimer: result.disclaimer,
+      });
+      setStatus('idle');
+    } catch (caughtError) {
+      setStatus('idle');
+      setGeminiError(
+        caughtError instanceof Error
+          ? caughtError.message
+          : 'Gemini AI could not generate a conversation helper response right now.',
+      );
+    }
+  };
+
+  function confirmGeminiSend() {
+    return new Promise<boolean>((resolve) => {
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+        resolve(window.confirm(GEMINI_CONFIRMATION_MESSAGE));
+        return;
+      }
+
+      Alert.alert(
+        'Send conversation help to Gemini AI?',
+        GEMINI_CONFIRMATION_MESSAGE,
+        [
+          {
+            text: 'Cancel',
+            style: 'cancel',
+            onPress: () => resolve(false),
+          },
+          {
+            text: 'Send',
+            style: 'default',
+            onPress: () => resolve(true),
+          },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) },
+      );
+    });
+  }
 
   const handleCopyPhrase = async (phrase: ConversationPhrase) => {
     const didCopy = await copyPhraseToClipboard(phrase.japanese);
@@ -99,6 +238,7 @@ export function ConversationScreen() {
 
   const toSavedPhraseInput = (phrase: ConversationPhrase) => ({
     sourceModule: 'conversation' as const,
+    resultSource: 'mock' as const,
     situation: phrase.situation,
     category: CATEGORY_LABELS[phrase.category],
     japanese: phrase.japanese,
@@ -107,6 +247,24 @@ export function ConversationScreen() {
     taglishMeaning: phrase.taglishMeaning,
     notes: phrase.notes,
   });
+
+  const toSavedGeminiPhraseInput = () =>
+    geminiResult
+      ? {
+          sourceModule: 'conversation' as const,
+          resultSource: 'geminiText' as const,
+          situation: situation.trim() || 'conversation help',
+          category: 'Gemini AI result',
+          japanese: geminiResult.japanesePhrase,
+          romaji: geminiResult.romaji,
+          englishMeaning: geminiResult.englishMeaning,
+          taglishMeaning: geminiResult.taglishMeaning,
+          notes: geminiResult.usageNotes.join(' '),
+        }
+      : null;
+  const savedGeminiPhraseInput = toSavedGeminiPhraseInput();
+  const activeSuggestedReplies =
+    analysisSource === 'gemini' ? geminiResult?.suggestedReplies ?? [] : generatedResult.suggestedReplies;
 
   return (
     <ScreenContainer contentContainerStyle={styles.screenContent} keyboardShouldPersistTaps="handled">
@@ -120,8 +278,21 @@ export function ConversationScreen() {
       </View>
 
       <InfoBanner title="Mock conversation helper" description={INFO_MESSAGE} />
+      {realAiEnabled ? (
+        <InfoBanner
+          title="Gemini AI is available"
+          description="Mock mode stays the default. You can optionally send a conversation request to Gemini after confirmation."
+        />
+      ) : (
+        <InfoBanner
+          title="Gemini AI is off"
+          description="Mock mode stays the default. Turn on Gemini AI in Settings to use the online helper."
+        />
+      )}
 
       {copyMessage ? <InfoBanner title="Copy helper" description={copyMessage} /> : null}
+      {mockError ? <InfoBanner variant="danger" title="Mock result problem" description={mockError} /> : null}
+      {geminiError ? <InfoBanner variant="danger" title="Gemini AI problem" description={geminiError} /> : null}
 
       {savedPhraseError ? (
         <InfoBanner variant="danger" title="Saved phrase problem" description={savedPhraseError} />
@@ -147,6 +318,30 @@ export function ConversationScreen() {
             multiline
             onChangeText={setMessage}
           />
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Meaning language</Text>
+            <View style={styles.chipGrid}>
+              {(['english', 'taglish'] as const).map((item) => {
+                const isSelected = languageMode === item;
+                return (
+                  <Pressable
+                    key={item}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
+                    onPress={() => setLanguageMode(item)}
+                    style={({ pressed }) => [
+                      styles.chip,
+                      isSelected && styles.chipSelected,
+                      pressed && styles.chipPressed,
+                    ]}>
+                    <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
+                      {item === 'english' ? 'English' : 'Taglish'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Tone</Text>
             <View style={styles.chipGrid}>
@@ -178,38 +373,94 @@ export function ConversationScreen() {
             onPress={handleGeneratePhrase}>
             Generate mock phrase
           </AppButton>
+          {realAiEnabled && geminiBackendAvailable ? (
+            <AppButton
+              fullWidth
+              variant="outline"
+              accessibilityHint="Sends the conversation request to Gemini AI after confirmation"
+              onPress={() => void handleGenerateGemini()}>
+              {status === 'geminiLoading' ? 'Sending to Gemini…' : 'Use Gemini AI'}
+            </AppButton>
+          ) : null}
+          {realAiEnabled && geminiBackendAvailable ? (
+            <Text style={styles.usageText}>
+              Gemini text requests left today: {getRemainingTextRequests()}
+            </Text>
+          ) : null}
         </AppCard>
       </View>
 
       <View style={styles.section}>
         <SectionHeader
-          title="Generated mock result"
-          description="Prepared so real AI can replace the mock response later."
+          title={analysisSource === 'gemini' ? 'Gemini AI result' : 'Mock result'}
+          description={
+            analysisSource === 'gemini'
+              ? 'This came from Gemini after confirmation.'
+              : 'Prepared so real AI can replace the mock response later.'
+          }
         />
-        <PhraseCard
-          title={generatedResult.phrase.situation}
-          categoryLabel={CATEGORY_LABELS[generatedResult.phrase.category]}
-          japanese={generatedResult.phrase.japanese}
-          romaji={generatedResult.phrase.romaji}
-          englishMeaning={generatedResult.phrase.englishMeaning}
-          taglishMeaning={generatedResult.phrase.taglishMeaning}
-          notes={generatedResult.phrase.notes}
-          badgeLabel={generatedResult.source === 'mock' ? 'Mock' : undefined}
-          isCopied={copiedPhraseId === generatedResult.phrase.id}
-          isSaved={isPhraseSaved(toSavedPhraseInput(generatedResult.phrase))}
-          onCopy={() => void handleCopyPhrase(generatedResult.phrase)}
-          onToggleSave={() => void toggleSavedPhrase(toSavedPhraseInput(generatedResult.phrase))}
-          saveLabel={isSavingPhrase ? 'Saving…' : 'Save phrase'}
-          unsaveLabel={isSavingPhrase ? 'Updating…' : 'Remove saved'}
-          sourceModuleLabel="Conversation"
-        />
+        {analysisSource === 'gemini' && geminiResult ? (
+          <PhraseCard
+            title={situation.trim() || 'Conversation help'}
+            categoryLabel={`Conversation • ${tone}`}
+            japanese={geminiResult.japanesePhrase}
+            romaji={geminiResult.romaji}
+            englishMeaning={geminiResult.englishMeaning}
+            taglishMeaning={geminiResult.taglishMeaning}
+            notes={geminiResult.usageNotes.join(' ')}
+            badgeLabel="Gemini AI"
+            isCopied={copiedPhraseId === 'gemini'}
+            isSaved={savedGeminiPhraseInput ? isPhraseSaved(savedGeminiPhraseInput) : false}
+            onCopy={async () => {
+              const didCopy = await copyPhraseToClipboard(geminiResult.japanesePhrase);
+              setCopiedPhraseId('gemini');
+              setCopyMessage(
+                didCopy
+                  ? 'Japanese phrase copied.'
+                  : 'Select the Japanese phrase text above to copy it on this device.',
+              );
+            }}
+            onToggleSave={savedGeminiPhraseInput ? () => void toggleSavedPhrase(savedGeminiPhraseInput) : undefined}
+            saveLabel={isSavingPhrase ? 'Saving…' : 'Save phrase'}
+            unsaveLabel={isSavingPhrase ? 'Updating…' : 'Remove saved'}
+            sourceModuleLabel="Conversation"
+          />
+        ) : (
+          <PhraseCard
+            title={generatedResult.phrase.situation}
+            categoryLabel={CATEGORY_LABELS[generatedResult.phrase.category]}
+            japanese={generatedResult.phrase.japanese}
+            romaji={generatedResult.phrase.romaji}
+            englishMeaning={generatedResult.phrase.englishMeaning}
+            taglishMeaning={generatedResult.phrase.taglishMeaning}
+            notes={generatedResult.phrase.notes}
+            badgeLabel={generatedResult.source === 'mock' ? 'Mock' : undefined}
+            isCopied={copiedPhraseId === generatedResult.phrase.id}
+            isSaved={isPhraseSaved(toSavedPhraseInput(generatedResult.phrase))}
+            onCopy={() => void handleCopyPhrase(generatedResult.phrase)}
+            onToggleSave={() => void toggleSavedPhrase(toSavedPhraseInput(generatedResult.phrase))}
+            saveLabel={isSavingPhrase ? 'Saving…' : 'Save phrase'}
+            unsaveLabel={isSavingPhrase ? 'Updating…' : 'Remove saved'}
+            sourceModuleLabel="Conversation"
+          />
+        )}
         <AppCard style={styles.replyCard}>
           <Text style={styles.cardTitle}>Suggested replies</Text>
-          {generatedResult.suggestedReplies.map((reply) => (
+          {activeSuggestedReplies.map((reply) => (
             <Text key={reply} selectable style={styles.replyText}>
               {reply}
             </Text>
           ))}
+          {analysisSource === 'gemini' && geminiResult?.usageNotes.length ? (
+            <View style={styles.noteBlock}>
+              <Text style={styles.cardTitle}>Usage notes</Text>
+              {geminiResult.usageNotes.map((note) => (
+                <Text key={note} selectable style={styles.replyText}>
+                  {note}
+                </Text>
+              ))}
+            </View>
+          ) : null}
         </AppCard>
       </View>
 
@@ -411,6 +662,9 @@ const styles = StyleSheet.create({
   replyCard: {
     gap: Spacing.sm,
   },
+  noteBlock: {
+    gap: Spacing.xs,
+  },
   cardTitle: {
     color: Colors.light.textPrimary,
     fontSize: FontSize.lg,
@@ -421,6 +675,11 @@ const styles = StyleSheet.create({
     color: Colors.light.textSecondary,
     fontSize: FontSize.md,
     lineHeight: 22,
+  },
+  usageText: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.xs,
+    marginTop: Spacing.xs,
   },
   replyText: {
     color: Colors.light.textPrimary,

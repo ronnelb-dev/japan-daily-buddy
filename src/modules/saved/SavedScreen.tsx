@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { PhraseCard } from '@/components/modules/PhraseCard';
 import { AppButton } from '@/components/ui/AppButton';
@@ -14,11 +14,30 @@ import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
 import { useSavedDocumentSummaries } from '@/hooks/useSavedDocumentSummaries';
 import { useSavedGroceryScans } from '@/hooks/useSavedGroceryScans';
 import { useSavedPhrases } from '@/hooks/useSavedPhrases';
+import { useSavedPhraseSync } from '@/hooks/useSavedPhraseSync';
+import { useAiHistory } from '@/hooks/useAiHistory';
+import { useAuth } from '@/hooks/useAuth';
 import { useStoredState } from '@/hooks/useStoredState';
+import {
+  getLastAiHistoryPreviewSyncAt,
+  pullAiHistoryPreviewsFromCloud,
+  syncAiHistoryPreviewsToCloud,
+} from '@/services/sync/aiHistorySyncService';
+import {
+  getLastGroceryScanSyncAt,
+  pullGroceryScansFromCloud,
+  syncGroceryScansToCloud,
+} from '@/services/sync/groceryScanSyncService';
 import type { DocumentLanguageMode, DocumentType } from '@/modules/document/document.types';
 import type { GroceryConcern, GroceryLanguageMode } from '@/modules/grocery/grocery.types';
 import { copyPhraseToClipboard } from '@/services/phraseClipboard';
 import type { SavedPhrase, SavedPhraseSourceModule } from '@/types/savedPhrase';
+import type { AiHistoryItem, AiHistoryResultSource, AiHistorySourceModule } from '@/types/aiHistory';
+import {
+  createDefaultCloudSyncSettings,
+  normalizeCloudSyncSettings,
+  type CloudSyncSettings,
+} from '@/types/cloudSync';
 
 type SavedAddress = {
   id: string;
@@ -35,6 +54,18 @@ type SavedAddress = {
   updatedAt: string;
 };
 
+type SavedSectionKey = 'phrases' | 'documents' | 'address' | 'groceries' | 'future';
+type HistoryModuleFilter = 'all' | AiHistorySourceModule;
+type AiHistorySyncStatus = 'local-only' | 'cloud-off' | 'sensitive-off' | 'off' | 'on';
+
+type SavedSearchHit = {
+  key: string;
+  label: string;
+  description: string;
+  savedAt?: string;
+  sectionKey: SavedSectionKey;
+};
+
 const SOURCE_LABELS: Record<SavedPhraseSourceModule, string> = {
   clinic: 'Clinic',
   conversation: 'Conversation',
@@ -49,6 +80,36 @@ const FUTURE_SAVED_SECTIONS = [
     description: 'Prepared emergency contacts will appear here when contact saving is added.',
   },
 ];
+
+const HISTORY_SOURCE_LABELS: Record<AiHistoryResultSource, string> = {
+  mock: 'Mock',
+  geminiText: 'Gemini text',
+  geminiImage: 'Gemini image',
+  mockOcr: 'Mock OCR',
+};
+
+const HISTORY_MODULE_LABELS: Record<AiHistorySourceModule, string> = {
+  document: 'Document',
+  grocery: 'Grocery',
+  conversation: 'Conversation',
+  clinic: 'Clinic',
+  work: 'Work',
+};
+
+function getAiHistorySyncStatusLabel(status: AiHistorySyncStatus) {
+  switch (status) {
+    case 'local-only':
+      return 'Local only';
+    case 'cloud-off':
+      return 'Cloud backup off';
+    case 'sensitive-off':
+      return 'Sensitive backup off';
+    case 'off':
+      return 'Cloud backup on';
+    case 'on':
+      return 'Sensitive backup on';
+  }
+}
 
 const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   cityHall: 'City hall',
@@ -79,7 +140,7 @@ const GROCERY_CONCERN_LABELS: Record<GroceryConcern, string> = {
   spicyFood: 'Spicy food',
   dairy: 'Dairy',
   seafood: 'Seafood',
-  vegetarian: 'Vegetarian concern',
+  vegetarianConcern: 'Vegetarian concern',
   expirationDate: 'Expiration date',
   cookingInstructions: 'Cooking instructions',
 };
@@ -93,6 +154,16 @@ function formatSavedDate(value: string) {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
+  }).format(date);
+}
+
+function formatSavedDateShort(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Unknown date';
+
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
   }).format(date);
 }
 
@@ -166,7 +237,192 @@ function phraseMatchesQuery(phrase: SavedPhrase, query: string) {
     .includes(normalizedQuery);
 }
 
+function documentMatchesQuery(summary: { documentType: DocumentType; inputPreview: string; simpleSummary: string; translation: string; suggestedAction: string; warnings: string[]; languageMode: DocumentLanguageMode; importantFields: { label: string; value: string; explanation?: string }[] }, query: string) {
+  const normalizedQuery = query.trim().toLowerCase();
+  if (!normalizedQuery) return true;
+
+  return [
+    DOCUMENT_TYPE_LABELS[summary.documentType],
+    DOCUMENT_LANGUAGE_LABELS[summary.languageMode],
+    summary.inputPreview,
+    summary.simpleSummary,
+    summary.translation,
+    summary.suggestedAction,
+    summary.warnings.join(' '),
+    summary.importantFields
+      .map((field) => `${field.label} ${field.value} ${field.explanation ?? ''}`)
+      .join(' '),
+  ]
+    .join(' ')
+    .toLowerCase()
+    .includes(normalizedQuery);
+}
+
+function groceryMatchesQuery(scan: { productType: string; inputPreview: string; extractedText?: string; simpleExplanation: string; ingredientsSummary: string; allergenWarnings: string[]; dietaryWarnings: string[]; concerns: GroceryConcern[]; expirationInfo: string; storageInfo: string; cookingInstructions: string; suggestedAction: string; disclaimer: string; languageMode: GroceryLanguageMode }, query: string) {
+  const normalizedQuery = query.trim().toLowerCase();
+  if (!normalizedQuery) return true;
+
+  return [
+    GROCERY_LANGUAGE_LABELS[scan.languageMode],
+    scan.productType,
+    scan.inputPreview,
+    scan.extractedText ?? '',
+    scan.simpleExplanation,
+    scan.ingredientsSummary,
+    scan.allergenWarnings.join(' '),
+    scan.dietaryWarnings.join(' '),
+    scan.concerns.map((concern) => GROCERY_CONCERN_LABELS[concern]).join(' '),
+    scan.expirationInfo,
+    scan.storageInfo,
+    scan.cookingInstructions,
+    scan.suggestedAction,
+    scan.disclaimer,
+  ]
+    .join(' ')
+    .toLowerCase()
+    .includes(normalizedQuery);
+}
+
+function addressMatchesQuery(address: SavedAddress | null, query: string) {
+  if (!address) return false;
+
+  const normalizedQuery = query.trim().toLowerCase();
+  if (!normalizedQuery) return true;
+
+  return [
+    address.postalCode,
+    address.prefecture,
+    address.city,
+    address.ward ?? '',
+    address.street,
+    address.building ?? '',
+    address.roomNumber ?? '',
+    address.formattedJapanese,
+    address.formattedEnglish ?? '',
+  ]
+    .join(' ')
+    .toLowerCase()
+    .includes(normalizedQuery);
+}
+
+function sortByNewest<T extends { createdAt: string }>(items: T[]) {
+  return [...items].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+
+function normalizeHistoryPreview(value: string) {
+  return value.trim().replace(/\s+/g, ' ');
+}
+
+function historyMatchesQuery(item: AiHistoryItem, query: string) {
+  const normalizedQuery = query.trim().toLowerCase();
+  if (!normalizedQuery) return true;
+
+  return [
+    item.title,
+    item.inputPreview,
+    item.resultPreview,
+    item.resultSource,
+    item.sourceModule,
+    item.warnings?.join(' ') ?? '',
+    item.disclaimer ?? '',
+  ]
+    .join(' ')
+    .toLowerCase()
+    .includes(normalizedQuery);
+}
+
+function countVisibleSections(values: Array<number | null>) {
+  return values.reduce<number>((total, value) => total + (value !== null && value > 0 ? 1 : 0), 0);
+}
+
+function SavedSummaryStat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.statCard}>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statValue}>{value}</Text>
+    </View>
+  );
+}
+
+function SavedSectionShell({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={styles.section}>
+      <SectionHeader title={title} description={description} />
+      {children}
+    </View>
+  );
+}
+
+function SavedSearchChip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.chip,
+        selected && styles.chipSelected,
+        pressed && styles.chipPressed,
+      ]}>
+      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function SavedHighlightCard({
+  title,
+  description,
+  value,
+  badge,
+}: {
+  title: string;
+  description: string;
+  value: string;
+  badge: string;
+}) {
+  return (
+    <AppCard style={styles.highlightCard}>
+      <View style={styles.cardHeader}>
+        <View style={styles.cardHeaderCopy}>
+          <Text style={styles.cardEyebrow}>{title}</Text>
+          <Text style={styles.cardTitle}>{value}</Text>
+        </View>
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>{badge}</Text>
+        </View>
+      </View>
+      <Text style={styles.cardDescription}>{description}</Text>
+    </AppCard>
+  );
+}
+
+type GrocerySyncStatus = 'local-only' | 'cloud-off' | 'sensitive-off' | 'off' | 'on';
+
+function getGrocerySyncStatusLabel(status: GrocerySyncStatus) {
+  switch (status) {
+    case 'local-only':
+      return 'Local only';
+    case 'cloud-off':
+      return 'Cloud backup off';
+    case 'sensitive-off':
+      return 'Sensitive backup off';
+    case 'off':
+      return 'Cloud backup on';
+    case 'on':
+      return 'Sensitive backup on';
+  }
+}
+
 export function SavedScreen() {
+  const { user } = useAuth();
   const { savedPhrases, isLoading, isSaving, error, removePhrase } = useSavedPhrases();
   const {
     savedDocumentSummaries,
@@ -182,15 +438,148 @@ export function SavedScreen() {
     error: savedGroceryScanError,
     removeGroceryScan,
   } = useSavedGroceryScans();
+  const {
+    aiHistory,
+    isLoading: isLoadingAiHistory,
+    isSaving: isSavingAiHistory,
+    error: aiHistoryError,
+    removeAiHistoryItem,
+    clearAiHistory,
+  } = useAiHistory();
+  const { value: storedCloudSyncSettings } = useStoredState<CloudSyncSettings>(
+    STORAGE_KEYS.CLOUD_SYNC_SETTINGS,
+    {
+      enabled: false,
+      syncExpenses: false,
+      syncSavedPhrases: false,
+      syncGarbageSettings: false,
+      syncSensitiveData: false,
+      syncDocumentSummaries: false,
+      syncGroceryScans: false,
+      syncAiHistoryPreviews: false,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+  );
+  const {
+    status: savedPhraseSyncStatus,
+    syncSettings: savedPhraseSyncSettings,
+    isRefreshing: isLoadingSavedPhraseSync,
+    isSyncing: isSavingSavedPhraseSync,
+    error: savedPhraseSyncError,
+    syncNow: syncSavedPhrasesNow,
+  } = useSavedPhraseSync();
   const { value: storedAddress, error: savedAddressError } = useStoredState<unknown>(
     STORAGE_KEYS.SAVED_ADDRESS,
     null,
   );
   const [query, setQuery] = useState('');
   const [selectedSource, setSelectedSource] = useState<SavedPhraseSourceModule | 'all'>('all');
+  const [selectedHistoryModule, setSelectedHistoryModule] = useState<HistoryModuleFilter>('all');
   const [copiedPhraseId, setCopiedPhraseId] = useState<string | null>(null);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
+  const [isSyncingGroceryScans, setIsSyncingGroceryScans] = useState(false);
+  const [lastGroceryScanSyncedAt, setLastGroceryScanSyncedAt] = useState<string | null>(null);
+  const [isSyncingAiHistory, setIsSyncingAiHistory] = useState(false);
+  const [lastAiHistoryPreviewSyncedAt, setLastAiHistoryPreviewSyncedAt] = useState<string | null>(
+    null,
+  );
   const savedAddress = normalizeSavedAddress(storedAddress);
+  const cloudSyncSettings = normalizeCloudSyncSettings(storedCloudSyncSettings);
+  const aiHistorySyncStatus: AiHistorySyncStatus = !user
+    ? 'local-only'
+    : !cloudSyncSettings.enabled
+      ? 'cloud-off'
+      : !cloudSyncSettings.syncSensitiveData
+        ? 'sensitive-off'
+        : cloudSyncSettings.syncAiHistoryPreviews
+          ? 'on'
+          : 'off';
+  const aiHistorySyncStatusLabel = getAiHistorySyncStatusLabel(aiHistorySyncStatus);
+  const grocerySyncStatus: GrocerySyncStatus = !user
+    ? 'local-only'
+    : !cloudSyncSettings.enabled
+      ? 'cloud-off'
+      : !cloudSyncSettings.syncSensitiveData
+        ? 'sensitive-off'
+        : cloudSyncSettings.syncGroceryScans
+          ? 'on'
+          : 'off';
+  const grocerySyncStatusLabel = getGrocerySyncStatusLabel(grocerySyncStatus);
+
+  useEffect(() => {
+    setLastGroceryScanSyncedAt(cloudSyncSettings.lastGroceryScanSyncedAt ?? null);
+  }, [cloudSyncSettings.lastGroceryScanSyncedAt]);
+
+  useEffect(() => {
+    setLastAiHistoryPreviewSyncedAt(cloudSyncSettings.lastAiHistoryPreviewSyncedAt ?? null);
+  }, [cloudSyncSettings.lastAiHistoryPreviewSyncedAt]);
+
+  const canSyncGroceryScans = Boolean(
+    user && cloudSyncSettings.enabled && cloudSyncSettings.syncSensitiveData && cloudSyncSettings.syncGroceryScans,
+  );
+  const canSyncAiHistory = Boolean(
+    user &&
+      cloudSyncSettings.enabled &&
+      cloudSyncSettings.syncSensitiveData &&
+      cloudSyncSettings.syncAiHistoryPreviews,
+  );
+
+  const handleSyncGroceryScansNow = async () => {
+    if (!canSyncGroceryScans || isSyncingGroceryScans) return;
+
+    setIsSyncingGroceryScans(true);
+
+    try {
+      const pushResult = await syncGroceryScansToCloud();
+      if (!pushResult.ok) {
+        throw new Error(pushResult.error ?? 'Grocery scans could not be uploaded.');
+      }
+
+      const pullResult = await pullGroceryScansFromCloud();
+      if (!pullResult.ok) {
+        throw new Error(pullResult.error ?? 'Grocery scans could not be restored.');
+      }
+
+      const updatedAt = await getLastGroceryScanSyncAt();
+      setLastGroceryScanSyncedAt(updatedAt ?? pullResult.syncedAt ?? null);
+    } catch (caughtError) {
+      Alert.alert(
+        'Grocery scan sync issue',
+        caughtError instanceof Error ? caughtError.message : 'Grocery scans could not be synced.',
+      );
+    } finally {
+      setIsSyncingGroceryScans(false);
+    }
+  };
+
+  const handleSyncAiHistoryPreviewsNow = async () => {
+    if (!canSyncAiHistory || isSyncingAiHistory) return;
+
+    setIsSyncingAiHistory(true);
+
+    try {
+      const pushResult = await syncAiHistoryPreviewsToCloud();
+      if (!pushResult.ok) {
+        throw new Error(pushResult.error ?? 'AI history could not be uploaded.');
+      }
+
+      const pullResult = await pullAiHistoryPreviewsFromCloud();
+      if (!pullResult.ok) {
+        throw new Error(pullResult.error ?? 'AI history could not be restored.');
+      }
+
+      const updatedAt = await getLastAiHistoryPreviewSyncAt();
+      setLastAiHistoryPreviewSyncedAt(updatedAt ?? pullResult.syncedAt ?? null);
+    } catch (caughtError) {
+      Alert.alert(
+        'AI history sync issue',
+        caughtError instanceof Error ? caughtError.message : 'AI history could not be synced.',
+      );
+    } finally {
+      setIsSyncingAiHistory(false);
+    }
+  };
 
   const filteredPhrases = useMemo(() => {
     return savedPhrases.filter((phrase) => {
@@ -198,6 +587,38 @@ export function SavedScreen() {
       return sourceMatches && phraseMatchesQuery(phrase, query);
     });
   }, [query, savedPhrases, selectedSource]);
+
+  const filteredDocumentSummaries = useMemo(() => {
+    return savedDocumentSummaries.filter((summary) => documentMatchesQuery(summary, query));
+  }, [query, savedDocumentSummaries]);
+
+  const filteredGroceryScans = useMemo(() => {
+    return savedGroceryScans.filter((scan) => groceryMatchesQuery(scan, query));
+  }, [query, savedGroceryScans]);
+
+  const filteredAiHistory = useMemo(() => {
+    return sortByNewest(aiHistory).filter((item) => {
+      const moduleMatches =
+        selectedHistoryModule === 'all' || item.sourceModule === selectedHistoryModule;
+      return moduleMatches && historyMatchesQuery(item, query);
+    });
+  }, [aiHistory, query, selectedHistoryModule]);
+
+  const filteredAddress = useMemo(() => {
+    if (!savedAddress) return null;
+    return addressMatchesQuery(savedAddress, query) ? savedAddress : null;
+  }, [query, savedAddress]);
+
+  const latestPhrases = useMemo(() => sortByNewest(filteredPhrases).slice(0, 3), [filteredPhrases]);
+  const latestDocumentSummaries = useMemo(
+    () => sortByNewest(filteredDocumentSummaries).slice(0, 2),
+    [filteredDocumentSummaries],
+  );
+  const latestGroceryScans = useMemo(
+    () => sortByNewest(filteredGroceryScans).slice(0, 2),
+    [filteredGroceryScans],
+  );
+  const hasAiHistory = aiHistory.length > 0;
 
   const phrasesBySource = useMemo(() => {
     return SOURCE_ORDER.reduce<Record<SavedPhraseSourceModule, SavedPhrase[]>>(
@@ -232,6 +653,21 @@ export function SavedScreen() {
     );
   };
 
+  const hasAnyResults =
+    filteredPhrases.length > 0 ||
+    filteredDocumentSummaries.length > 0 ||
+    filteredGroceryScans.length > 0 ||
+    Boolean(filteredAddress);
+
+  const overviewCount =
+    savedPhrases.length + savedDocumentSummaries.length + savedGroceryScans.length + (savedAddress ? 1 : 0);
+  const visibleSavedTypes = countVisibleSections([
+    savedPhrases.length,
+    savedDocumentSummaries.length,
+    savedGroceryScans.length,
+    savedAddress ? 1 : 0,
+  ]);
+
   return (
     <ScreenContainer contentContainerStyle={styles.screenContent}>
       <View style={styles.titleBlock}>
@@ -239,9 +675,75 @@ export function SavedScreen() {
           Saved
         </Text>
         <Text style={styles.screenSubtitle}>
-          Reuse useful Japanese phrases without hunting for them again.
+          Revisit useful Japanese phrases, document summaries, addresses, and label checks.
         </Text>
       </View>
+
+      <AppCard style={styles.overviewCard}>
+        <View style={styles.overviewTopRow}>
+          <View style={styles.overviewCopy}>
+            <Text style={styles.cardEyebrow}>At a glance</Text>
+            <Text style={styles.overviewTitle}>{overviewCount} saved items</Text>
+            <Text style={styles.cardDescription}>
+              {visibleSavedTypes} saved type{visibleSavedTypes === 1 ? '' : 's'} are ready to reopen.
+            </Text>
+          </View>
+          <View style={styles.overviewActionStack}>
+            <AppButton variant="outline" onPress={() => setQuery('')} disabled={!query}>
+              Clear search
+            </AppButton>
+          </View>
+        </View>
+        <View style={styles.overviewStatsRow}>
+          <SavedSummaryStat label="Phrases" value={`${savedPhrases.length}`} />
+          <SavedSummaryStat label="Documents" value={`${savedDocumentSummaries.length}`} />
+          <SavedSummaryStat label="Grocery scans" value={`${savedGroceryScans.length}`} />
+          <SavedSummaryStat label="Address" value={savedAddress ? 'Saved' : 'Empty'} />
+        </View>
+      </AppCard>
+
+      <AppCard style={styles.historyCard}>
+        <SectionHeader
+          title="Saved phrase sync"
+          description="Optional cloud backup for Clinic, Conversation, and Work phrases only."
+        />
+        <InfoBanner
+          variant={savedPhraseSyncSettings.syncSavedPhrases ? 'success' : 'info'}
+          title={
+            !savedPhraseSyncStatus?.isSignedIn
+              ? 'Guest mode'
+              : savedPhraseSyncSettings.syncSavedPhrases
+              ? 'Cloud backup on'
+              : 'Local only'
+          }
+          description={
+            !savedPhraseSyncStatus?.isSignedIn
+              ? 'Sign in to enable optional cloud backup.'
+              : savedPhraseSyncSettings.syncSavedPhrases
+              ? 'Saved phrases can sync to your Supabase account.'
+              : 'Saved phrases stay on this device until you enable cloud backup.'
+          }
+        />
+        <Text style={styles.helperText}>
+          {savedPhraseSyncStatus?.notice ??
+            'Saved phrases are stored on this device. They will sync when cloud backup is available.'}
+        </Text>
+        {savedPhraseSyncSettings.lastSavedPhraseSyncedAt ? (
+          <Text style={styles.helperText}>
+            Last synced: {new Date(savedPhraseSyncSettings.lastSavedPhraseSyncedAt).toLocaleString()}
+          </Text>
+        ) : null}
+        <View style={styles.historyActionRow}>
+          {isLoadingSavedPhraseSync || isSavingSavedPhraseSync ? (
+            <ActivityIndicator color={Colors.light.primary} />
+          ) : null}
+          {savedPhraseSyncSettings.syncSavedPhrases ? (
+            <AppButton variant="outline" onPress={() => void syncSavedPhrasesNow()}>
+              Sync now
+            </AppButton>
+          ) : null}
+        </View>
+      </AppCard>
 
       {copyMessage ? <InfoBanner title="Copy helper" description={copyMessage} /> : null}
 
@@ -262,6 +764,7 @@ export function SavedScreen() {
           description={savedGroceryScanError}
         />
       ) : null}
+      {aiHistoryError ? <InfoBanner variant="danger" title="AI history problem" description={aiHistoryError} /> : null}
 
       {savedAddressError ? (
         <InfoBanner
@@ -271,14 +774,12 @@ export function SavedScreen() {
         />
       ) : null}
 
-      <View style={styles.section}>
-        <SectionHeader
-          title="Saved phrases"
-          description={`${filteredPhrases.length} of ${savedPhrases.length} saved phrase${savedPhrases.length === 1 ? '' : 's'} shown`}
-        />
-
+      <SavedSectionShell
+        title="Find saved items"
+        description="Search across phrases, documents, grocery scans, and your address. Filters stay compact so the page is quick to scan."
+      >
         <AppTextInput
-          label="Search saved phrases"
+          label="Search saved items"
           value={query}
           placeholder="Example: fever, train, work, arigatou"
           autoCapitalize="none"
@@ -287,13 +788,13 @@ export function SavedScreen() {
         />
 
         <View style={styles.chipGrid}>
-          <SourceChip
+          <SavedSearchChip
             label="All"
             selected={selectedSource === 'all'}
             onPress={() => setSelectedSource('all')}
           />
           {SOURCE_ORDER.map((sourceModule) => (
-            <SourceChip
+            <SavedSearchChip
               key={sourceModule}
               label={SOURCE_LABELS[sourceModule]}
               selected={selectedSource === sourceModule}
@@ -301,7 +802,388 @@ export function SavedScreen() {
             />
           ))}
         </View>
+      </SavedSectionShell>
 
+      <SavedSectionShell
+        title="AI history"
+        description="Recent helper activity stays on this device only unless you explicitly save the full result elsewhere."
+      >
+        <AppCard style={styles.historyCard}>
+          <View style={styles.cardHeader}>
+            <View style={styles.cardHeaderCopy}>
+              <Text style={styles.cardEyebrow}>Cloud sync</Text>
+              <Text style={styles.cardTitle}>{aiHistorySyncStatusLabel}</Text>
+            </View>
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>
+                {cloudSyncSettings.syncAiHistoryPreviews ? 'Synced' : 'Local'}
+              </Text>
+            </View>
+          </View>
+          <Text style={styles.cardDescription}>
+            AI history is stored on this device. It will sync when cloud backup is available.
+          </Text>
+          <Text style={styles.cardDescription}>
+            {aiHistorySyncStatus === 'local-only'
+              ? 'Local only. Sign in to back up AI history previews.'
+              : aiHistorySyncStatus === 'cloud-off'
+                ? 'Cloud backup off. AI history stays local-only.'
+                : aiHistorySyncStatus === 'sensitive-off'
+                  ? 'Sensitive backup off. AI history stays local-only.'
+                  : aiHistorySyncStatus === 'on'
+                    ? 'Sensitive backup on. AI history preview sync can run when enabled.'
+                    : 'Cloud backup is on.'}
+          </Text>
+          {lastAiHistoryPreviewSyncedAt ? (
+            <Text style={styles.metaText}>
+              Last synced: {new Date(lastAiHistoryPreviewSyncedAt).toLocaleString()}
+            </Text>
+          ) : null}
+          <AppButton
+            variant="primary"
+            fullWidth
+            loading={isSyncingAiHistory}
+            disabled={!canSyncAiHistory}
+            onPress={() => void handleSyncAiHistoryPreviewsNow()}>
+            Sync AI history previews now
+          </AppButton>
+          <SectionHeader
+            title="Recent AI/helper activity"
+            description="Review recent local results, filter by module, or clear the full log."
+          />
+          <View style={styles.historyFilterRow}>
+            <SavedSearchChip
+              label="All"
+              selected={selectedHistoryModule === 'all'}
+              onPress={() => setSelectedHistoryModule('all')}
+            />
+            {(['document', 'grocery', 'conversation', 'clinic', 'work'] as const).map((module) => (
+              <SavedSearchChip
+                key={module}
+                label={HISTORY_MODULE_LABELS[module]}
+                selected={selectedHistoryModule === module}
+                onPress={() => setSelectedHistoryModule(module)}
+              />
+            ))}
+          </View>
+          <InfoBanner
+            title="Local-only history"
+            description="AI history is stored locally on this device. Full images and API keys are not stored."
+          />
+          <View style={styles.historyActionRow}>
+            <AppButton
+              variant="outline"
+              onPress={() => void clearAiHistory()}
+              disabled={!hasAiHistory || isSavingAiHistory}>
+              {isSavingAiHistory ? 'Clearing…' : 'Clear AI history'}
+            </AppButton>
+          </View>
+          {isLoadingAiHistory ? (
+            <EmptyState
+              title="Loading AI history…"
+              description="Recent helper activity will appear here once it is loaded."
+            />
+          ) : filteredAiHistory.length === 0 ? (
+            <EmptyState
+              title="No AI history yet."
+              description="When you use document, grocery, or phrase helpers, recent results can appear here."
+            />
+          ) : (
+            <View style={styles.historyList}>
+              {filteredAiHistory.map((item) => (
+                <AppCard key={item.id} style={styles.historyItemCard}>
+                  <View style={styles.historyHeaderRow}>
+                    <Text style={styles.cardTitle}>{item.title}</Text>
+                    <View style={styles.badge}>
+                      <Text style={styles.badgeText}>{HISTORY_SOURCE_LABELS[item.resultSource]}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.metaText}>
+                    {HISTORY_MODULE_LABELS[item.sourceModule]} • {formatSavedDateShort(item.createdAt)}
+                  </Text>
+                  <Text style={styles.cardEyebrow}>Input preview</Text>
+                  <Text style={styles.cardDescription}>{normalizeHistoryPreview(item.inputPreview)}</Text>
+                  <Text style={styles.cardEyebrow}>Result preview</Text>
+                  <Text style={styles.cardDescription}>{normalizeHistoryPreview(item.resultPreview)}</Text>
+                  {item.warnings?.length ? (
+                    <>
+                      <Text style={styles.cardEyebrow}>Warnings</Text>
+                      {item.warnings.map((warning) => (
+                        <Text key={warning} style={styles.cardDescription}>
+                          • {warning}
+                        </Text>
+                      ))}
+                    </>
+                  ) : null}
+                  {item.disclaimer ? (
+                    <>
+                      <Text style={styles.cardEyebrow}>Disclaimer</Text>
+                      <Text style={styles.cardDescription}>{item.disclaimer}</Text>
+                    </>
+                  ) : null}
+                  <AppButton
+                    variant="outline"
+                    disabled={isSavingAiHistory}
+                    onPress={() => void removeAiHistoryItem(item.id)}>
+                    {isSavingAiHistory ? 'Removing…' : 'Remove history item'}
+                  </AppButton>
+                </AppCard>
+              ))}
+            </View>
+          )}
+        </AppCard>
+      </SavedSectionShell>
+
+      <SavedSectionShell
+        title="Recently saved"
+        description="The newest items are grouped here first so you can reopen something fast."
+      >
+        {!isLoading && !hasAnyResults ? (
+          <EmptyState
+            title="No saved items match your search."
+            description="Try a different word, switch to All sources, or clear search to see everything again."
+          />
+        ) : null}
+
+        {latestPhrases.length > 0 ? (
+          <View style={styles.sectionStack}>
+            <SectionHeader
+              title="Saved phrases"
+              description={`${latestPhrases.length} shown from ${filteredPhrases.length} saved phrase${filteredPhrases.length === 1 ? '' : 's'}`}
+            />
+            <View style={styles.phraseList}>
+              {latestPhrases.map((phrase) => (
+                <PhraseCard
+                  key={phrase.id}
+                  title={phrase.situation}
+                  categoryLabel={phrase.category}
+                  japanese={phrase.japanese}
+                  romaji={phrase.romaji}
+                  englishMeaning={phrase.englishMeaning}
+                  taglishMeaning={phrase.taglishMeaning}
+                  notes={phrase.notes}
+                  badgeLabel={undefined}
+                  sourceModuleLabel={SOURCE_LABELS[phrase.sourceModule]}
+                  isCopied={copiedPhraseId === phrase.id}
+                  isSaved
+                  onCopy={() => void handleCopyPhrase(phrase)}
+                  onToggleSave={() => void removePhrase(phrase.id)}
+                  unsaveLabel={isSaving ? 'Removing…' : 'Remove saved'}
+                />
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        {latestDocumentSummaries.length > 0 ? (
+          <View style={styles.sectionStack}>
+            <SectionHeader
+              title="Saved documents"
+              description={`${latestDocumentSummaries.length} shown from ${filteredDocumentSummaries.length} saved summar${filteredDocumentSummaries.length === 1 ? 'y' : 'ies'}`}
+            />
+            <View style={styles.placeholderGrid}>
+              {latestDocumentSummaries.map((summary) => (
+                <AppCard key={summary.id} style={styles.placeholderCard}>
+                  <View style={styles.cardHeader}>
+                    <Text style={styles.cardTitle}>{DOCUMENT_TYPE_LABELS[summary.documentType]}</Text>
+                    <View style={styles.badge}>
+                      <Text style={styles.badgeText}>Saved</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.cardDescription}>
+                    {DOCUMENT_LANGUAGE_LABELS[summary.languageMode]} • Saved {formatSavedDate(summary.createdAt)}
+                  </Text>
+                  <Text style={styles.cardEyebrow}>Input preview</Text>
+                  <Text style={styles.cardDescription}>{summary.inputPreview}</Text>
+                  <Text style={styles.cardEyebrow}>Simple summary</Text>
+                  <Text style={styles.cardDescription}>{summary.simpleSummary}</Text>
+                  <Text style={styles.cardEyebrow}>Important fields</Text>
+                  {summary.importantFields.slice(0, 3).map((field) => (
+                    <View key={`${field.label}-${field.value}`} style={styles.savedFieldBlock}>
+                      <Text style={styles.cardDescription}>
+                        {field.label}: {field.value}
+                      </Text>
+                      {field.explanation ? (
+                        <Text style={styles.metaText}>{field.explanation}</Text>
+                      ) : null}
+                    </View>
+                  ))}
+                  <Text style={styles.cardEyebrow}>Suggested action</Text>
+                  <Text style={styles.cardDescription}>{summary.suggestedAction}</Text>
+                  {summary.warnings.length > 0 ? (
+                    <>
+                      <Text style={styles.cardEyebrow}>Warnings</Text>
+                      {summary.warnings.slice(0, 2).map((warning) => (
+                        <Text key={warning} style={styles.cardDescription}>
+                          • {warning}
+                        </Text>
+                      ))}
+                    </>
+                  ) : null}
+                  <Text style={styles.cardEyebrow}>Disclaimer</Text>
+                  <Text style={styles.cardDescription}>{summary.disclaimer}</Text>
+                  <AppButton
+                    variant="outline"
+                    disabled={isSavingDocumentSummary}
+                    accessibilityHint="Removes this saved document summary"
+                    onPress={() => void removeDocumentSummary(summary.id)}>
+                    {isSavingDocumentSummary ? 'Removing…' : 'Remove summary'}
+                  </AppButton>
+                </AppCard>
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        {filteredAddress ? (
+          <View style={styles.sectionStack}>
+            <SectionHeader title="Saved address" description="Keep one formatted address easy to reuse for forms and deliveries." />
+            <AppCard style={styles.savedItemCard}>
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardTitle}>Japanese address</Text>
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>Saved</Text>
+                </View>
+              </View>
+              <Text selectable style={styles.addressText}>
+                {filteredAddress.formattedJapanese}
+              </Text>
+              {filteredAddress.formattedEnglish ? (
+                <Text selectable style={styles.cardDescription}>
+                  {filteredAddress.formattedEnglish}
+                </Text>
+              ) : null}
+              <Text style={styles.metaText}>{formatSavedDateShort(filteredAddress.updatedAt)}</Text>
+              <AppButton
+                variant="outline"
+                accessibilityHint="Copies the saved Japanese address"
+                onPress={() => void handleCopyAddress()}>
+                Copy address
+              </AppButton>
+            </AppCard>
+          </View>
+        ) : null}
+
+        {latestGroceryScans.length > 0 ? (
+          <View style={styles.sectionStack}>
+            <SectionHeader
+              title="Saved grocery scans"
+              description={`${latestGroceryScans.length} shown from ${filteredGroceryScans.length} saved scan${filteredGroceryScans.length === 1 ? '' : 's'}`}
+            />
+            <AppCard style={styles.historyCard}>
+              <View style={styles.cardHeader}>
+                <View style={styles.cardHeaderCopy}>
+                  <Text style={styles.cardEyebrow}>Cloud sync</Text>
+                  <Text style={styles.cardTitle}>{grocerySyncStatusLabel}</Text>
+                </View>
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>
+                    {cloudSyncSettings.syncGroceryScans ? 'Synced' : 'Local'}
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.cardDescription}>
+                Saved grocery scans are stored on this device. They will sync when cloud backup is available.
+              </Text>
+              <Text style={styles.cardDescription}>
+                {grocerySyncStatus === 'local-only'
+                  ? 'Local only. Sign in to back up saved grocery scans.'
+                  : grocerySyncStatus === 'cloud-off'
+                    ? 'Cloud backup off. Grocery scans stay local-only.'
+                    : grocerySyncStatus === 'sensitive-off'
+                      ? 'Sensitive backup off. Grocery scans stay local-only.'
+                      : grocerySyncStatus === 'on'
+                        ? 'Sensitive backup on. Grocery scan sync can run when enabled.'
+                        : 'Cloud backup is on.'}
+              </Text>
+              {lastGroceryScanSyncedAt ? (
+                <Text style={styles.metaText}>
+                  Last synced: {new Date(lastGroceryScanSyncedAt).toLocaleString()}
+                </Text>
+              ) : null}
+              <AppButton
+                variant="primary"
+                fullWidth
+                loading={isSyncingGroceryScans}
+                disabled={!canSyncGroceryScans}
+                onPress={() => void handleSyncGroceryScansNow()}>
+                Sync grocery scans now
+              </AppButton>
+            </AppCard>
+            <View style={styles.placeholderGrid}>
+              {latestGroceryScans.map((scan) => (
+                <AppCard key={scan.id} style={styles.placeholderCard}>
+                  <View style={styles.cardHeader}>
+                    <Text style={styles.cardTitle}>{scan.productType}</Text>
+                    <View style={styles.badge}>
+                      <Text style={styles.badgeText}>Saved</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.cardDescription}>
+                    {GROCERY_LANGUAGE_LABELS[scan.languageMode]} • Saved {formatSavedDate(scan.createdAt)}
+                  </Text>
+                  <Text style={styles.cardEyebrow}>Input preview</Text>
+                  <Text style={styles.cardDescription}>{scan.inputPreview}</Text>
+                  <Text style={styles.cardEyebrow}>Simple explanation</Text>
+                  <Text style={styles.cardDescription}>{scan.simpleExplanation}</Text>
+                  <Text style={styles.cardEyebrow}>Ingredients</Text>
+                  <Text style={styles.cardDescription}>{scan.ingredientsSummary}</Text>
+                  {scan.allergenWarnings.length > 0 ? (
+                    <>
+                      <Text style={styles.cardEyebrow}>Allergy warnings</Text>
+                      {scan.allergenWarnings.slice(0, 2).map((warning) => (
+                        <Text key={warning} style={styles.cardDescription}>
+                          • {warning}
+                        </Text>
+                      ))}
+                    </>
+                  ) : null}
+                  {scan.dietaryWarnings.length > 0 ? (
+                    <>
+                      <Text style={styles.cardEyebrow}>Dietary warnings</Text>
+                      {scan.dietaryWarnings.slice(0, 2).map((warning) => (
+                        <Text key={warning} style={styles.cardDescription}>
+                          • {warning}
+                        </Text>
+                      ))}
+                    </>
+                  ) : null}
+                  {scan.concerns.length > 0 ? (
+                    <>
+                      <Text style={styles.cardEyebrow}>Selected concerns</Text>
+                      <Text style={styles.cardDescription}>
+                        {scan.concerns.map((concern) => GROCERY_CONCERN_LABELS[concern]).join(', ')}
+                      </Text>
+                    </>
+                  ) : null}
+                  <Text style={styles.cardEyebrow}>Expiration / storage</Text>
+                  <Text style={styles.cardDescription}>
+                    {scan.expirationInfo} {scan.storageInfo}
+                  </Text>
+                  <Text style={styles.cardEyebrow}>Cooking instructions</Text>
+                  <Text style={styles.cardDescription}>{scan.cookingInstructions}</Text>
+                  <Text style={styles.cardEyebrow}>Suggested action</Text>
+                  <Text style={styles.cardDescription}>{scan.suggestedAction}</Text>
+                  <Text style={styles.cardEyebrow}>Disclaimer</Text>
+                  <Text style={styles.cardDescription}>{scan.disclaimer}</Text>
+                  <AppButton
+                    variant="outline"
+                    disabled={isSavingGroceryScan}
+                    accessibilityHint="Removes this saved grocery scan"
+                    onPress={() => void removeGroceryScan(scan.id)}>
+                    {isSavingGroceryScan ? 'Removing…' : 'Remove grocery scan'}
+                  </AppButton>
+                </AppCard>
+              ))}
+            </View>
+          </View>
+        ) : null}
+      </SavedSectionShell>
+
+      <SavedSectionShell
+        title="Grouped by source"
+        description="Phrase cards stay grouped by where you saved them, which makes the return path easier when you need a specific kind of help."
+      >
         {isLoading ? (
           <View style={styles.loadingCard}>
             <ActivityIndicator color={Colors.light.primary} />
@@ -311,8 +1193,8 @@ export function SavedScreen() {
 
         {!isLoading && savedPhrases.length === 0 ? (
           <EmptyState
-            title="No saved phrases yet. Save useful Japanese phrases so you can find them quickly later."
-            description="Clinic, Conversation, and Work phrase cards can be saved here."
+            title="No saved phrases yet."
+            description="Save useful Japanese phrases from Clinic, Conversation, or Work so they are easy to reopen later."
           />
         ) : null}
 
@@ -331,7 +1213,7 @@ export function SavedScreen() {
               if (phrases.length === 0) return null;
 
               return (
-                <View key={sourceModule} style={styles.section}>
+                <View key={sourceModule} style={styles.sectionStack}>
                   <SectionHeader
                     title={SOURCE_LABELS[sourceModule]}
                     description={`${phrases.length} saved phrase${phrases.length === 1 ? '' : 's'}`}
@@ -362,208 +1244,12 @@ export function SavedScreen() {
             })}
           </View>
         ) : null}
-      </View>
+      </SavedSectionShell>
 
-      <View style={styles.section}>
-        <SectionHeader
-          title="Saved document summaries"
-          description={`${savedDocumentSummaries.length} saved summar${savedDocumentSummaries.length === 1 ? 'y' : 'ies'}`}
-        />
-        {isLoadingDocumentSummaries ? (
-          <View style={styles.loadingCard}>
-            <ActivityIndicator color={Colors.light.primary} />
-            <Text style={styles.helperText}>Loading saved document summaries…</Text>
-          </View>
-        ) : null}
-
-        {!isLoadingDocumentSummaries && savedDocumentSummaries.length > 0 ? (
-          <View style={styles.placeholderGrid}>
-            {savedDocumentSummaries.map((summary) => (
-              <AppCard key={summary.id} style={styles.placeholderCard}>
-                <View style={styles.cardHeader}>
-                  <Text style={styles.cardTitle}>{DOCUMENT_TYPE_LABELS[summary.documentType]}</Text>
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>Saved</Text>
-                  </View>
-                </View>
-                <Text style={styles.cardDescription}>
-                  {DOCUMENT_LANGUAGE_LABELS[summary.languageMode]} • Saved {formatSavedDate(summary.createdAt)}
-                </Text>
-                <Text style={styles.cardEyebrow}>Input preview</Text>
-                <Text style={styles.cardDescription}>{summary.inputPreview}</Text>
-                <Text style={styles.cardEyebrow}>Simple summary</Text>
-                <Text style={styles.cardDescription}>{summary.simpleSummary}</Text>
-                <Text style={styles.cardEyebrow}>Suggested action</Text>
-                <Text style={styles.cardDescription}>{summary.suggestedAction}</Text>
-                {summary.warnings.length > 0 ? (
-                  <>
-                    <Text style={styles.cardEyebrow}>Warnings</Text>
-                    {summary.warnings.slice(0, 2).map((warning) => (
-                      <Text key={warning} style={styles.cardDescription}>
-                        • {warning}
-                      </Text>
-                    ))}
-                  </>
-                ) : null}
-                <Text style={styles.cardEyebrow}>Disclaimer</Text>
-                <Text style={styles.cardDescription}>{summary.disclaimer}</Text>
-                <AppButton
-                  variant="outline"
-                  disabled={isSavingDocumentSummary}
-                  accessibilityHint="Removes this saved document summary"
-                  onPress={() => void removeDocumentSummary(summary.id)}>
-                  {isSavingDocumentSummary ? 'Removing…' : 'Remove summary'}
-                </AppButton>
-              </AppCard>
-            ))}
-          </View>
-        ) : null}
-
-        {!isLoadingDocumentSummaries && savedDocumentSummaries.length === 0 ? (
-          <EmptyState
-            title="No saved document summaries yet. Save important Japanese document explanations so you can review them later."
-            description="Document Helper summaries stay on this device for the MVP."
-          />
-        ) : null}
-      </View>
-
-      <View style={styles.section}>
-        <SectionHeader
-          title="Saved address"
-          description="Quick access for forms, deliveries, and registrations."
-        />
-        {savedAddress ? (
-          <AppCard style={styles.savedItemCard}>
-            <View style={styles.cardHeader}>
-              <Text style={styles.cardTitle}>Japanese address</Text>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>Saved</Text>
-              </View>
-            </View>
-            <Text selectable style={styles.addressText}>
-              {savedAddress.formattedJapanese}
-            </Text>
-            {savedAddress.formattedEnglish ? (
-              <Text selectable style={styles.cardDescription}>
-                {savedAddress.formattedEnglish}
-              </Text>
-            ) : null}
-            <AppButton
-              variant="outline"
-              accessibilityHint="Copies the saved Japanese address"
-              onPress={() => void handleCopyAddress()}>
-              Copy address
-            </AppButton>
-          </AppCard>
-        ) : (
-          <AppCard style={styles.savedItemCard}>
-            <View style={styles.cardHeader}>
-              <Text style={styles.cardTitle}>Address Formatter</Text>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>Coming soon</Text>
-              </View>
-            </View>
-            <Text style={styles.cardDescription}>
-              Saved addresses will appear here after the Address Formatter module is built.
-            </Text>
-          </AppCard>
-        )}
-      </View>
-
-      <View style={styles.section}>
-        <SectionHeader
-          title="Saved grocery scans"
-          description={`${savedGroceryScans.length} saved grocery scan${savedGroceryScans.length === 1 ? '' : 's'}`}
-        />
-        {isLoadingGroceryScans ? (
-          <View style={styles.loadingCard}>
-            <ActivityIndicator color={Colors.light.primary} />
-            <Text style={styles.helperText}>Loading saved grocery scans…</Text>
-          </View>
-        ) : null}
-
-        {!isLoadingGroceryScans && savedGroceryScans.length > 0 ? (
-          <View style={styles.placeholderGrid}>
-            {savedGroceryScans.map((scan) => (
-              <AppCard key={scan.id} style={styles.placeholderCard}>
-                <View style={styles.cardHeader}>
-                  <Text style={styles.cardTitle}>{scan.productType}</Text>
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>Saved</Text>
-                  </View>
-                </View>
-                <Text style={styles.cardDescription}>
-                  {GROCERY_LANGUAGE_LABELS[scan.languageMode]} • Saved {formatSavedDate(scan.createdAt)}
-                </Text>
-                <Text style={styles.cardEyebrow}>Input preview</Text>
-                <Text style={styles.cardDescription}>{scan.inputPreview}</Text>
-                <Text style={styles.cardEyebrow}>Simple explanation</Text>
-                <Text style={styles.cardDescription}>{scan.simpleExplanation}</Text>
-                <Text style={styles.cardEyebrow}>Ingredients</Text>
-                <Text style={styles.cardDescription}>{scan.ingredientsSummary}</Text>
-                {scan.allergenWarnings.length > 0 ? (
-                  <>
-                    <Text style={styles.cardEyebrow}>Allergy warnings</Text>
-                    {scan.allergenWarnings.slice(0, 2).map((warning) => (
-                      <Text key={warning} style={styles.cardDescription}>
-                        • {warning}
-                      </Text>
-                    ))}
-                  </>
-                ) : null}
-                {scan.dietaryWarnings.length > 0 ? (
-                  <>
-                    <Text style={styles.cardEyebrow}>Dietary warnings</Text>
-                    {scan.dietaryWarnings.slice(0, 2).map((warning) => (
-                      <Text key={warning} style={styles.cardDescription}>
-                        • {warning}
-                      </Text>
-                    ))}
-                  </>
-                ) : null}
-                {scan.concerns.length > 0 ? (
-                  <>
-                    <Text style={styles.cardEyebrow}>Selected concerns</Text>
-                    <Text style={styles.cardDescription}>
-                      {scan.concerns.map((concern) => GROCERY_CONCERN_LABELS[concern]).join(', ')}
-                    </Text>
-                  </>
-                ) : null}
-                <Text style={styles.cardEyebrow}>Expiration / storage</Text>
-                <Text style={styles.cardDescription}>
-                  {scan.expirationInfo} {scan.storageInfo}
-                </Text>
-                <Text style={styles.cardEyebrow}>Cooking instructions</Text>
-                <Text style={styles.cardDescription}>{scan.cookingInstructions}</Text>
-                <Text style={styles.cardEyebrow}>Suggested action</Text>
-                <Text style={styles.cardDescription}>{scan.suggestedAction}</Text>
-                <Text style={styles.cardEyebrow}>Disclaimer</Text>
-                <Text style={styles.cardDescription}>{scan.disclaimer}</Text>
-                <AppButton
-                  variant="outline"
-                  disabled={isSavingGroceryScan}
-                  accessibilityHint="Removes this saved grocery scan"
-                  onPress={() => void removeGroceryScan(scan.id)}>
-                  {isSavingGroceryScan ? 'Removing…' : 'Remove grocery scan'}
-                </AppButton>
-              </AppCard>
-            ))}
-          </View>
-        ) : null}
-
-        {!isLoadingGroceryScans && savedGroceryScans.length === 0 ? (
-          <EmptyState
-            title="No saved grocery scans yet. Save food label explanations so you can check them again later."
-            description="Grocery Label Scanner results stay on this device for the MVP."
-          />
-        ) : null}
-      </View>
-
-      <View style={styles.section}>
-        <SectionHeader
-          title="Future saved items"
-          description="These areas are placeholders for later MVP modules."
-        />
+      <SavedSectionShell
+        title="Future saved items"
+        description="These areas are placeholders for later MVP modules."
+      >
         <View style={styles.placeholderGrid}>
           {FUTURE_SAVED_SECTIONS.map((section) => (
             <AppCard key={section.title} style={styles.placeholderCard}>
@@ -577,37 +1263,13 @@ export function SavedScreen() {
             </AppCard>
           ))}
         </View>
-      </View>
+      </SavedSectionShell>
 
       <InfoBanner
         title="On-device only"
         description="Saved phrases, document summaries, grocery scans, and local app data stay on this device in the MVP and are cleared by Delete Local Data in Settings."
       />
     </ScreenContainer>
-  );
-}
-
-function SourceChip({
-  label,
-  selected,
-  onPress,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.chip,
-        selected && styles.chipSelected,
-        pressed && styles.chipPressed,
-      ]}>
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -631,13 +1293,63 @@ const styles = StyleSheet.create({
     fontSize: FontSize.md,
     lineHeight: 22,
   },
+  overviewCard: {
+    gap: Spacing.lg,
+  },
+  historyCard: {
+    gap: Spacing.lg,
+  },
+  overviewTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+  },
+  overviewCopy: {
+    flex: 1,
+    gap: Spacing.xs,
+  },
+  overviewTitle: {
+    color: Colors.light.textPrimary,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '700',
+  },
+  overviewActionStack: {
+    alignItems: 'flex-end',
+    gap: Spacing.sm,
+  },
+  overviewStatsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  statCard: {
+    flexGrow: 1,
+    flexBasis: 110,
+    gap: Spacing.xs,
+    padding: Spacing.md,
+    backgroundColor: Colors.light.softBlue,
+    borderRadius: Radius.lg,
+  },
+  statLabel: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.xs,
+    lineHeight: 16,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
+  },
+  statValue: {
+    color: Colors.light.textPrimary,
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: '700',
+  },
   section: {
     gap: Spacing.md,
   },
-  groupList: {
-    gap: Spacing.xl,
-  },
-  phraseList: {
+  sectionStack: {
     gap: Spacing.md,
   },
   chipGrid: {
@@ -670,6 +1382,12 @@ const styles = StyleSheet.create({
   chipTextSelected: {
     color: Colors.light.primary,
   },
+  groupList: {
+    gap: Spacing.xl,
+  },
+  phraseList: {
+    gap: Spacing.md,
+  },
   savedItemCard: {
     gap: Spacing.md,
   },
@@ -684,6 +1402,10 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: Spacing.md,
+  },
+  cardHeaderCopy: {
+    flex: 1,
+    gap: Spacing.xs,
   },
   cardTitle: {
     flex: 1,
@@ -711,6 +1433,14 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontWeight: '600',
   },
+  metaText: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+  },
+  savedFieldBlock: {
+    gap: Spacing.xs,
+  },
   badge: {
     minHeight: 28,
     paddingHorizontal: Spacing.sm,
@@ -725,6 +1455,36 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     fontWeight: '700',
   },
+  historyFilterRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  historyActionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  historyList: {
+    gap: Spacing.md,
+  },
+  historyItemCard: {
+    gap: Spacing.sm,
+  },
+  historyHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+  },
+  historyWarnings: {
+    gap: Spacing.xs,
+  },
+  historyDisclaimer: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+  },
   loadingCard: {
     minHeight: 96,
     alignItems: 'center',
@@ -735,5 +1495,8 @@ const styles = StyleSheet.create({
     color: Colors.light.textSecondary,
     fontSize: FontSize.sm,
     lineHeight: 19,
+  },
+  highlightCard: {
+    gap: Spacing.md,
   },
 });

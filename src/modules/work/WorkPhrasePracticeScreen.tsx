@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 
 import { PhraseCard } from '@/components/modules/PhraseCard';
@@ -12,12 +12,23 @@ import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
 import { MOCK_WORK_PHRASES } from '@/data/mockWorkPhrases';
+import { useAiSettings } from '@/hooks/useAiSettings';
+import { useAiHistory } from '@/hooks/useAiHistory';
 import { useSavedPhrases } from '@/hooks/useSavedPhrases';
+import { useAiUsageLimits } from '@/hooks/useAiUsageLimits';
+import {
+  canUseGeminiBackend,
+  isGeminiNetworkAvailable,
+  generateWorkPhraseWithGemini,
+} from '@/services/api/aiClient';
 import { copyPhraseToClipboard } from '@/services/phraseClipboard';
 import type { WorkJobType, WorkPhrase, WorkPhraseCategory } from '@/modules/work/work.types';
+import { AI_USAGE_LIMIT_REACHED_MESSAGE } from '@/constants/aiUsage';
 
 const DISCLAIMER =
   'These are sample workplace phrases. Actual wording may depend on your job, manager, and workplace situation.';
+const GEMINI_CONFIRMATION_MESSAGE =
+  'This will send your work phrase request to Gemini AI. Please avoid sharing sensitive workplace or personal information.';
 
 const CATEGORY_LABELS: Record<WorkPhraseCategory, string> = {
   greetings: 'Greetings',
@@ -76,20 +87,47 @@ function searchWorkPhrases(phrases: WorkPhrase[], query: string) {
 
 export function WorkPhrasePracticeScreen() {
   const router = useRouter();
+  const { value: aiSettings } = useAiSettings();
+  const { addAiHistoryItem } = useAiHistory();
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<WorkPhraseCategory | 'all'>('all');
   const [selectedJobType, setSelectedJobType] = useState<WorkJobType | 'all'>('all');
   const [practiceIndex, setPracticeIndex] = useState(0);
   const [showRomaji, setShowRomaji] = useState(false);
   const [showMeaning, setShowMeaning] = useState(false);
+  const [situation, setSituation] = useState('asking for help politely');
+  const [jobType, setJobType] = useState<WorkJobType>('general');
+  const [tone, setTone] = useState<'polite' | 'casual' | 'workplace'>('polite');
+  const [languageMode, setLanguageMode] = useState<'english' | 'taglish'>('english');
+  const [geminiResult, setGeminiResult] = useState<{
+    japanesePhrase: string;
+    romaji: string;
+    englishMeaning: string;
+    taglishMeaning?: string;
+    usageNotes: string[];
+    alternativePhrases: string[];
+    managerMaySay: string[];
+    suggestedReplies: string[];
+    warnings: string[];
+    disclaimer: string;
+  } | null>(null);
+  const [analysisSource, setAnalysisSource] = useState<'mock' | 'gemini'>('mock');
+  const [status, setStatus] = useState<'idle' | 'geminiLoading'>('idle');
   const [copiedPhraseId, setCopiedPhraseId] = useState<string | null>(null);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
+  const [mockError, setMockError] = useState<string | null>(null);
+  const [geminiError, setGeminiError] = useState<string | null>(null);
   const {
     isSaving: isSavingPhrase,
     error: savedPhraseError,
     isPhraseSaved,
     toggleSavedPhrase,
   } = useSavedPhrases();
+  const { canUseTextAi, incrementTextUsage, getRemainingTextRequests } =
+    useAiUsageLimits();
+  const realAiEnabled = aiSettings.realAiEnabled;
+  const requireConfirmationBeforeSending = aiSettings.requireConfirmationBeforeSending;
+  const geminiBackendAvailable = canUseGeminiBackend();
 
   const filteredPhrases = useMemo(() => {
     return searchWorkPhrases(MOCK_WORK_PHRASES, query).filter((phrase) => {
@@ -101,6 +139,18 @@ export function WorkPhrasePracticeScreen() {
   }, [query, selectedCategory, selectedJobType]);
 
   const practicePhrase = filteredPhrases[practiceIndex % Math.max(filteredPhrases.length, 1)];
+  const activePracticePhrase =
+    analysisSource === 'gemini' && geminiResult
+      ? {
+          id: 'gemini-work-practice',
+          situation: situation.trim() || 'Work phrase practice',
+          japanese: geminiResult.japanesePhrase,
+          romaji: geminiResult.romaji,
+          englishMeaning: geminiResult.englishMeaning,
+          taglishMeaning: geminiResult.taglishMeaning,
+          notes: [geminiResult.usageNotes.join(' '), geminiResult.alternativePhrases.join(' ')].filter(Boolean).join(' ') || undefined,
+        }
+      : practicePhrase;
 
   const handleCopyPhrase = async (phrase: WorkPhrase) => {
     const didCopy = await copyPhraseToClipboard(phrase.japanese);
@@ -113,7 +163,109 @@ export function WorkPhrasePracticeScreen() {
     );
   };
 
+  const handleGenerateGemini = async () => {
+    if (!realAiEnabled || !geminiBackendAvailable) {
+      setGeminiError('Gemini AI is not enabled in settings or not configured in this build yet.');
+      return;
+    }
+
+    if (!canUseTextAi()) {
+      setGeminiError(AI_USAGE_LIMIT_REACHED_MESSAGE);
+      return;
+    }
+
+    const trimmedSituation = situation.trim();
+    if (!trimmedSituation) {
+      setGeminiError('Enter a situation first.');
+      return;
+    }
+
+    setGeminiError(null);
+    setMockError(null);
+
+    if (requireConfirmationBeforeSending) {
+      const confirmed = await confirmGeminiSend();
+      if (!confirmed) return;
+    }
+
+    if (!(await isGeminiNetworkAvailable())) {
+      setGeminiError('You appear to be offline. Please reconnect and try again, or use mock mode.');
+      return;
+    }
+
+    setStatus('geminiLoading');
+
+    try {
+      const result = await generateWorkPhraseWithGemini({
+        situation: trimmedSituation,
+        jobType,
+        tone,
+        languageMode,
+      });
+
+      setGeminiResult(result);
+      setAnalysisSource('gemini');
+      setShowRomaji(false);
+      setShowMeaning(false);
+      const usageUpdated = await incrementTextUsage();
+      if (!usageUpdated) {
+        setGeminiError('Gemini AI usage could not be updated. Please try again.');
+      }
+      void addAiHistoryItem({
+        sourceModule: 'work',
+        resultSource: 'geminiText',
+        title: `Work phrase: ${trimmedSituation}`,
+        inputPreview: `${trimmedSituation} ${jobType} ${tone}`.trim().slice(0, 120),
+        resultPreview: result.englishMeaning.slice(0, 160),
+        warnings: result.warnings.slice(0, 3),
+        disclaimer: result.disclaimer,
+      });
+      setStatus('idle');
+    } catch (caughtError) {
+      setStatus('idle');
+      setGeminiError(
+        caughtError instanceof Error
+          ? caughtError.message
+          : 'Gemini AI could not generate a work phrase right now.',
+      );
+    }
+  };
+
+  function confirmGeminiSend() {
+    return new Promise<boolean>((resolve) => {
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+        resolve(window.confirm(GEMINI_CONFIRMATION_MESSAGE));
+        return;
+      }
+
+      Alert.alert(
+        'Send work phrase request to Gemini AI?',
+        GEMINI_CONFIRMATION_MESSAGE,
+        [
+          {
+            text: 'Cancel',
+            style: 'cancel',
+            onPress: () => resolve(false),
+          },
+          {
+            text: 'Send',
+            style: 'default',
+            onPress: () => resolve(true),
+          },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) },
+      );
+    });
+  }
+
   const handleKnowThis = () => {
+    if (analysisSource === 'gemini') {
+      setAnalysisSource('mock');
+      setShowRomaji(false);
+      setShowMeaning(false);
+      return;
+    }
+
     if (filteredPhrases.length <= 1) {
       setShowRomaji(false);
       setShowMeaning(false);
@@ -132,6 +284,7 @@ export function WorkPhrasePracticeScreen() {
 
   const toSavedPhraseInput = (phrase: WorkPhrase) => ({
     sourceModule: 'work' as const,
+    resultSource: 'mock' as const,
     situation: phrase.situation,
     category: CATEGORY_LABELS[phrase.category],
     japanese: phrase.japanese,
@@ -140,6 +293,22 @@ export function WorkPhrasePracticeScreen() {
     taglishMeaning: phrase.taglishMeaning,
     notes: phrase.notes,
   });
+
+  const savedGeminiPhraseInput = geminiResult
+    ? {
+        sourceModule: 'work' as const,
+        resultSource: 'geminiText' as const,
+        situation: situation.trim() || 'work phrase practice',
+        category: 'Gemini AI result',
+        japanese: geminiResult.japanesePhrase,
+        romaji: geminiResult.romaji,
+        englishMeaning: geminiResult.englishMeaning,
+        taglishMeaning: geminiResult.taglishMeaning,
+        notes: [...geminiResult.usageNotes, ...geminiResult.alternativePhrases, ...geminiResult.managerMaySay]
+          .filter(Boolean)
+          .join(' '),
+      }
+    : null;
 
   return (
     <ScreenContainer contentContainerStyle={styles.screenContent} keyboardShouldPersistTaps="handled">
@@ -155,6 +324,8 @@ export function WorkPhrasePracticeScreen() {
       <InfoBanner variant="warning" title="Workplace wording note" description={DISCLAIMER} />
 
       {copyMessage ? <InfoBanner title="Copy helper" description={copyMessage} /> : null}
+      {mockError ? <InfoBanner variant="danger" title="Mock result problem" description={mockError} /> : null}
+      {geminiError ? <InfoBanner variant="danger" title="Gemini AI problem" description={geminiError} /> : null}
 
       {savedPhraseError ? (
         <InfoBanner variant="danger" title="Saved phrase problem" description={savedPhraseError} />
@@ -162,30 +333,137 @@ export function WorkPhrasePracticeScreen() {
 
       <View style={styles.section}>
         <SectionHeader
+          title="Generate with Gemini"
+          description="Mock mode stays the default. You can optionally send a work phrase request to Gemini after confirmation."
+        />
+        {realAiEnabled ? (
+          <AppCard style={styles.formCard}>
+            <AppTextInput
+              label="Situation"
+              value={situation}
+              placeholder="Example: asking to switch shifts"
+              autoCapitalize="none"
+              onChangeText={setSituation}
+            />
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Job type</Text>
+              <View style={styles.chipGrid}>
+                {JOB_TYPE_ORDER.map((item) => {
+                  const isSelected = jobType === item;
+                  return (
+                    <Pressable
+                      key={item}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      onPress={() => setJobType(item)}
+                      style={({ pressed }) => [
+                        styles.chip,
+                        isSelected && styles.chipSelected,
+                        pressed && styles.chipPressed,
+                      ]}>
+                      <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
+                        {JOB_TYPE_LABELS[item]}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Tone</Text>
+              <View style={styles.chipGrid}>
+                {(['polite', 'casual', 'workplace'] as const).map((item) => {
+                  const isSelected = tone === item;
+                  return (
+                    <Pressable
+                      key={item}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      onPress={() => setTone(item)}
+                      style={({ pressed }) => [
+                        styles.chip,
+                        isSelected && styles.chipSelected,
+                        pressed && styles.chipPressed,
+                      ]}>
+                      <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
+                        {item === 'polite' ? 'Polite' : item === 'casual' ? 'Casual' : 'Workplace'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Meaning language</Text>
+              <View style={styles.chipGrid}>
+                {(['english', 'taglish'] as const).map((item) => {
+                  const isSelected = languageMode === item;
+                  return (
+                    <Pressable
+                      key={item}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      onPress={() => setLanguageMode(item)}
+                      style={({ pressed }) => [
+                        styles.chip,
+                        isSelected && styles.chipSelected,
+                        pressed && styles.chipPressed,
+                      ]}>
+                      <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
+                        {item === 'english' ? 'English' : 'Taglish'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+            <AppButton
+              fullWidth
+              variant="outline"
+              accessibilityHint="Sends the work phrase request to Gemini AI after confirmation"
+              onPress={() => void handleGenerateGemini()}>
+              {status === 'geminiLoading' ? 'Sending to Gemini…' : 'Use Gemini AI'}
+            </AppButton>
+            <Text style={styles.usageText}>
+              Gemini text requests left today: {getRemainingTextRequests()}
+            </Text>
+          </AppCard>
+        ) : (
+          <InfoBanner
+            title="Gemini AI is off"
+            description="Turn on Gemini AI in Settings to use the online helper. Mock mode stays the default."
+          />
+        )}
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeader
           title="Practice mode"
           description="No speech or audio yet — just reveal the help when you need it."
         />
-        {practicePhrase ? (
+        {activePracticePhrase ? (
           <AppCard style={styles.practiceCard}>
             <View style={styles.practiceHeader}>
               <Text style={styles.cardEyebrow}>
-                {CATEGORY_LABELS[practicePhrase.category]} • {JOB_TYPE_LABELS[practicePhrase.jobType]}
+                {analysisSource === 'gemini'
+                  ? 'Gemini AI result'
+                  : `${CATEGORY_LABELS[practicePhrase.category]} • ${JOB_TYPE_LABELS[practicePhrase.jobType]}`}
               </Text>
-              <Text style={styles.cardTitle}>{practicePhrase.situation}</Text>
+              <Text style={styles.cardTitle}>{activePracticePhrase.situation}</Text>
             </View>
             <Text selectable style={styles.practiceJapanese}>
-              {practicePhrase.japanese}
+              {activePracticePhrase.japanese}
             </Text>
             {showRomaji ? (
               <Text selectable style={styles.cardDescription}>
-                {practicePhrase.romaji}
+                {activePracticePhrase.romaji}
               </Text>
             ) : null}
             {showMeaning ? (
               <View style={styles.practiceMeaning}>
-                <Text style={styles.cardDescription}>{practicePhrase.englishMeaning}</Text>
-                {practicePhrase.taglishMeaning ? (
-                  <Text style={styles.cardDescription}>{practicePhrase.taglishMeaning}</Text>
+                <Text style={styles.cardDescription}>{activePracticePhrase.englishMeaning}</Text>
+                {activePracticePhrase.taglishMeaning ? (
+                  <Text style={styles.cardDescription}>{activePracticePhrase.taglishMeaning}</Text>
                 ) : null}
               </View>
             ) : null}
@@ -220,6 +498,16 @@ export function WorkPhrasePracticeScreen() {
                 Practice again
               </AppButton>
             </View>
+            {analysisSource === 'gemini' && geminiResult ? (
+              <View style={styles.practiceNotes}>
+                <Text style={styles.cardEyebrow}>Usage notes</Text>
+                {geminiResult.usageNotes.map((note) => (
+                  <Text key={note} selectable style={styles.cardDescription}>
+                    {note}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
           </AppCard>
         ) : (
           <EmptyState
@@ -231,9 +519,40 @@ export function WorkPhrasePracticeScreen() {
 
       <View style={styles.section}>
         <SectionHeader
-          title="Find work phrases"
-          description="Filter by workplace situation or job type."
+          title={analysisSource === 'gemini' ? 'Gemini AI result' : 'Mock result'}
+          description={
+            analysisSource === 'gemini'
+              ? 'This came from Gemini after confirmation.'
+              : 'Filter by workplace situation or job type.'
+          }
         />
+        {analysisSource === 'gemini' && geminiResult ? (
+          <PhraseCard
+            title={situation.trim() || 'Work phrase'}
+            categoryLabel={`${JOB_TYPE_LABELS[jobType]} • ${tone}`}
+            japanese={geminiResult.japanesePhrase}
+            romaji={geminiResult.romaji}
+            englishMeaning={geminiResult.englishMeaning}
+            taglishMeaning={geminiResult.taglishMeaning}
+            notes={[...geminiResult.usageNotes, ...geminiResult.alternativePhrases, ...geminiResult.managerMaySay].join(' ')}
+            badgeLabel="Gemini AI"
+            isCopied={copiedPhraseId === 'gemini'}
+            isSaved={savedGeminiPhraseInput ? isPhraseSaved(savedGeminiPhraseInput) : false}
+            onCopy={async () => {
+              const didCopy = await copyPhraseToClipboard(geminiResult.japanesePhrase);
+              setCopiedPhraseId('gemini');
+              setCopyMessage(
+                didCopy
+                  ? 'Japanese phrase copied.'
+                  : 'Select the Japanese phrase text above to copy it on this device.',
+              );
+            }}
+            onToggleSave={savedGeminiPhraseInput ? () => void toggleSavedPhrase(savedGeminiPhraseInput) : undefined}
+            saveLabel={isSavingPhrase ? 'Saving…' : 'Save phrase'}
+            unsaveLabel={isSavingPhrase ? 'Updating…' : 'Remove saved'}
+            sourceModuleLabel="Work"
+          />
+        ) : null}
         <AppTextInput
           label="Search phrase"
           value={query}
@@ -395,6 +714,9 @@ const styles = StyleSheet.create({
   section: {
     gap: Spacing.md,
   },
+  formCard: {
+    gap: Spacing.lg,
+  },
   practiceCard: {
     gap: Spacing.lg,
   },
@@ -420,6 +742,11 @@ const styles = StyleSheet.create({
     fontSize: FontSize.md,
     lineHeight: 22,
   },
+  usageText: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.xs,
+    marginTop: Spacing.xs,
+  },
   practiceJapanese: {
     color: Colors.light.textPrimary,
     fontSize: FontSize.xl,
@@ -428,6 +755,9 @@ const styles = StyleSheet.create({
   },
   practiceMeaning: {
     gap: Spacing.xs,
+  },
+  practiceNotes: {
+    gap: Spacing.sm,
   },
   actionRow: {
     flexDirection: 'row',

@@ -39,6 +39,13 @@
             "imageWidth": 76
           }
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Japan Daily Buddy lets you choose a photo so it can show a local mock explanation. Images stay on your device in this MVP.",
+          "cameraPermission": "Japan Daily Buddy lets you take a photo so it can show a local mock explanation. Images stay on your device in this MVP."
+        }
       ]
     ],
     "experiments": {

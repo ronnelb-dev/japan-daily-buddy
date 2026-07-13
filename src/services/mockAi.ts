@@ -406,15 +406,18 @@ export function mockAnalyzeGroceryLabel(
     ...getConcernDietaryWarnings(request.concerns, isTaglish),
     ...getTextDietaryWarnings(text, isTaglish),
   ]);
+  const warnings = mergeUniqueStrings([
+    ...(request.concerns.includes('allergies')
+      ? [isTaglish ? 'May allergy concern. Double-check the label with extra care.' : 'Allergy concern selected. Double-check the label with extra care.']
+      : []),
+    ...(text ? [isTaglish ? 'Mock result lang ito. Basahin pa rin ang actual label.' : 'This is a mock result. Read the actual label too.'] : []),
+  ]);
 
   return {
     productType: scenario.productType,
     ingredientsSummary: isTaglish
       ? `Mock summary: ${scenario.ingredientsSummary} I-check pa rin ang actual Japanese label.`
       : scenario.ingredientsSummary,
-    nutritionInfo: isTaglish
-      ? `Nutrition note: ${scenario.nutritionInfo} I-confirm ang calories, salt/sodium, sugar, at serving size sa actual label.`
-      : scenario.nutritionInfo,
     allergenWarnings,
     dietaryWarnings,
     expirationInfo: getConcernText(request.concerns, 'expirationDate')
@@ -430,6 +433,7 @@ export function mockAnalyzeGroceryLabel(
     suggestedAction: isTaglish
       ? `Kung may allergy o dietary restriction ka, huwag umasa sa mock result lang. ${scenario.suggestedAction}`
       : scenario.suggestedAction,
+    warnings,
     disclaimer: GROCERY_DISCLAIMER,
   };
 }
@@ -479,7 +483,7 @@ function getConcernDietaryWarnings(concerns: GroceryConcern[], isTaglish: boolea
     warnings.push(isTaglish ? 'I-check ang 辛い, 唐辛子, chili, o spicy seasoning.' : 'Check for 辛い, chili pepper, or spicy seasoning.');
   }
 
-  if (getConcernText(concerns, 'vegetarian')) {
+  if (getConcernText(concerns, 'vegetarianConcern')) {
     warnings.push(isTaglish ? 'Vegetarian concern: i-check ang meat, fish, gelatin, dashi, at extract ingredients.' : 'Vegetarian concern: check meat, fish, gelatin, dashi, and extract ingredients.');
   }
 

@@ -71,45 +71,54 @@ export default function AppTabsBase() {
   const router = useRouter();
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const isTabRoute = TABS.some((tab) => {
+    if (tab.match === '/') {
+      return pathname === '/';
+    }
+
+    return pathname === tab.match || pathname.startsWith(`${tab.match}/`);
+  });
 
   return (
     <View style={styles.root}>
       <Slot />
-    <View pointerEvents="box-none" style={styles.tabBarContainer}>
-        <View
-          style={[
-            styles.tabBar,
-            {
-              backgroundColor: colors.backgroundElement,
-              borderColor: colors.border,
-            },
-          ]}>
-          {TABS.map((tab) => {
-            const isActive = pathname === tab.match;
-            const contentColor = isActive ? colors.card : colors.primary;
+      {isTabRoute ? (
+        <View pointerEvents="box-none" style={styles.tabBarContainer}>
+          <View
+            style={[
+              styles.tabBar,
+              {
+                backgroundColor: colors.backgroundElement,
+                borderColor: colors.border,
+              },
+            ]}>
+            {TABS.map((tab) => {
+              const isActive = pathname === tab.match;
+              const contentColor = isActive ? colors.card : colors.primary;
 
-            return (
-              <Pressable
-                aria-current={isActive ? 'page' : undefined}
-                key={tab.match}
-                accessibilityLabel={tab.label}
-                accessibilityRole="link"
-                accessibilityState={{ selected: isActive }}
-                onPress={() => router.push(tab.href)}
-                style={({ pressed }) => [
-                  styles.tabButton,
-                  isActive && [styles.tabButtonActive, { backgroundColor: colors.primary }],
-                  pressed && styles.pressed,
-                ]}>
-                <TabSymbol icon={tab.icon} color={contentColor} />
-                {isActive ? (
-                  <Text style={[styles.tabLabel, { color: contentColor }]}>{tab.label}</Text>
-                ) : null}
-              </Pressable>
-            );
-          })}
+              return (
+                <Pressable
+                  aria-current={isActive ? 'page' : undefined}
+                  key={tab.match}
+                  accessibilityLabel={tab.label}
+                  accessibilityRole="link"
+                  accessibilityState={{ selected: isActive }}
+                  onPress={() => router.push(tab.href)}
+                  style={({ pressed }) => [
+                    styles.tabButton,
+                    isActive && [styles.tabButtonActive, { backgroundColor: colors.primary }],
+                    pressed && styles.pressed,
+                  ]}>
+                  <TabSymbol icon={tab.icon} color={contentColor} />
+                  {isActive ? (
+                    <Text style={[styles.tabLabel, { color: contentColor }]}>{tab.label}</Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-      </View>
+      ) : null}
     </View>
   );
 }

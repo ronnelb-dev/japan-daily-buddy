@@ -1,34 +1,20 @@
-import type {
-  CollectionDay,
-  GarbageCategory,
-  GarbageLocationSettings,
-  GarbageRule,
-  NextCollectionDay,
-} from '@/modules/garbage/garbage.types';
+export { GARBAGE_CATEGORY_LABELS } from '@/data/garbage';
 
-const WEEKDAYS: CollectionDay[] = [
-  'Sunday',
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-];
+import {
+  GARBAGE_CATEGORY_LABELS,
+  GARBAGE_LOCATIONS,
+  SAMPLE_GARBAGE_RULES,
+  VERIFIED_GARBAGE_RULES,
+} from '@/data/garbage';
+import type { GarbageCategory, GarbageDataStatus, GarbageRule } from '@/data/garbage';
+import type { CollectionDay, GarbageLocationSettings, NextCollectionDay } from '@/modules/garbage/garbage.types';
 
-export const GARBAGE_CATEGORY_LABELS: Record<GarbageCategory, string> = {
-  burnable: 'Burnable',
-  nonBurnable: 'Non-burnable',
-  plastic: 'Plastic',
-  petBottle: 'PET bottle',
-  can: 'Can',
-  bottle: 'Bottle',
-  paper: 'Paper',
-  oversized: 'Oversized',
-};
+const WEEKDAYS: CollectionDay[] = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-function normalize(value: string) {
-  return value.trim().toLowerCase();
+const ALL_GARBAGE_RULES = [...VERIFIED_GARBAGE_RULES, ...SAMPLE_GARBAGE_RULES];
+
+function normalize(value: string | undefined | null) {
+  return value?.trim().toLowerCase() ?? '';
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -76,7 +62,7 @@ export function getGarbageRulesByLocation(
 ) {
   if (!location || !hasGarbageLocation(location)) return [];
 
-  return rules.filter((rule) => isSameGarbageLocation(rule, location));
+  return rules.filter((rule) => isSameGarbageLocation(rule as GarbageLocationSettings, location));
 }
 
 export function formatCollectionDays(days: CollectionDay[]) {
@@ -134,6 +120,41 @@ export function searchGarbageItems(rules: GarbageRule[], query: string) {
 
     return searchableText.includes(normalizedQuery);
   });
+}
+
+export function getAvailableGarbageLocations() {
+  return GARBAGE_LOCATIONS;
+}
+
+export function getGarbageRulesByCategory(
+  rules: GarbageRule[],
+  category: GarbageCategory,
+) {
+  return rules.filter((rule) => rule.category === category);
+}
+
+export function searchGarbageRulesByItem(
+  rules: GarbageRule[],
+  query: string,
+  location?: GarbageLocationSettings | null,
+) {
+  const scopedRules = location ? getGarbageRulesByLocation(rules, location) : rules;
+  return searchGarbageItems(scopedRules, query);
+}
+
+export function getGarbageDataStatus(rules: GarbageRule[]) {
+  if (rules.some((rule) => rule.dataStatus === 'needsVerification'))
+    return 'needsVerification' satisfies GarbageDataStatus;
+  if (rules.some((rule) => rule.dataStatus === 'verified')) return 'verified' satisfies GarbageDataStatus;
+  return 'sample' as const;
+}
+
+export function formatGarbageSource(rule: GarbageRule) {
+  return `${rule.sourceName} · ${new Date(rule.lastCheckedAt).toLocaleDateString()}`;
+}
+
+export function getGarbageRulesForLocation(location: GarbageLocationSettings | null | undefined) {
+  return location ? getGarbageRulesByLocation(ALL_GARBAGE_RULES, location) : [];
 }
 
 export function getNextCollectionReminder(rules: GarbageRule[]) {

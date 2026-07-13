@@ -20,7 +20,7 @@ const GROCERY_CONCERNS: GroceryConcern[] = [
   'spicyFood',
   'dairy',
   'seafood',
-  'vegetarian',
+  'vegetarianConcern',
   'expirationDate',
   'cookingInstructions',
 ];
@@ -59,12 +59,14 @@ function normalizeSavedGroceryScan(value: unknown): SavedGroceryScan | null {
     productType,
     simpleExplanation,
     ingredientsSummary,
+    nutritionInfo,
     allergenWarnings,
     dietaryWarnings,
     expirationInfo,
     storageInfo,
     cookingInstructions,
     suggestedAction,
+    warnings,
     disclaimer,
     languageMode,
     concerns,
@@ -89,18 +91,26 @@ function normalizeSavedGroceryScan(value: unknown): SavedGroceryScan | null {
     id: id.trim(),
     inputPreview: inputPreview.trim(),
     productType: productType.trim(),
+    extractedText: normalizeText((value as { extractedText?: unknown }).extractedText) || undefined,
     simpleExplanation: simpleExplanation.trim(),
     ingredientsSummary: normalizeText(ingredientsSummary) || FALLBACK_DETAIL,
+    nutritionInfo: normalizeText(nutritionInfo) || FALLBACK_DETAIL,
     allergenWarnings: normalizeStringList(allergenWarnings),
     dietaryWarnings: normalizeStringList(dietaryWarnings),
     expirationInfo: normalizeText(expirationInfo) || FALLBACK_DETAIL,
     storageInfo: normalizeText(storageInfo) || FALLBACK_DETAIL,
     cookingInstructions: normalizeText(cookingInstructions) || FALLBACK_DETAIL,
     suggestedAction: suggestedAction.trim(),
+    warnings: normalizeStringList(warnings),
     disclaimer: normalizeText(disclaimer) || DEFAULT_GROCERY_DISCLAIMER,
     languageMode: normalizedLanguageMode as GroceryLanguageMode,
     concerns: normalizeConcerns(concerns),
     createdAt: createdAt.trim(),
+    updatedAt:
+      typeof (value as { updatedAt?: unknown }).updatedAt === 'string' &&
+      !Number.isNaN(Date.parse((value as { updatedAt?: string }).updatedAt as string))
+        ? ((value as { updatedAt?: string }).updatedAt as string).trim()
+        : createdAt.trim(),
   };
 
   if (
@@ -190,14 +200,18 @@ export function useSavedGroceryScans() {
         id: createSavedGroceryScanId(),
         inputPreview: scan.inputPreview.trim(),
         productType: scan.productType.trim(),
+        extractedText: normalizeText(scan.extractedText) || undefined,
         simpleExplanation: scan.simpleExplanation.trim(),
         ingredientsSummary: scan.ingredientsSummary.trim(),
+        nutritionInfo: scan.nutritionInfo?.trim() || FALLBACK_DETAIL,
         suggestedAction: scan.suggestedAction.trim(),
         expirationInfo: scan.expirationInfo.trim(),
         storageInfo: scan.storageInfo.trim(),
         cookingInstructions: scan.cookingInstructions.trim(),
         disclaimer: scan.disclaimer.trim(),
+        warnings: scan.warnings ?? [],
         createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       };
 
       return (await persist([nextScan, ...savedGroceryScans])) ? 'saved' : 'error';

@@ -1,39 +1,10 @@
-export type GarbageCategory =
-  | 'burnable'
-  | 'nonBurnable'
-  | 'plastic'
-  | 'petBottle'
-  | 'can'
-  | 'bottle'
-  | 'paper'
-  | 'oversized';
-
-export type CollectionDay =
-  | 'Monday'
-  | 'Tuesday'
-  | 'Wednesday'
-  | 'Thursday'
-  | 'Friday'
-  | 'Saturday'
-  | 'Sunday';
-
-export type GarbageRule = {
-  id: string;
-  prefecture: string;
-  city: string;
-  ward: string;
-  category: GarbageCategory;
-  collectionDays: CollectionDay[];
-  exampleItems: string[];
-  notes: string;
-  warningText?: string;
-};
-
-export type GarbageLocationSettings = {
-  prefecture: string;
-  city: string;
-  ward: string;
-};
+export type {
+  CollectionDay,
+  GarbageCategory,
+  GarbageDataStatus,
+  GarbageLocation as GarbageLocationSettings,
+  GarbageRule,
+} from '@/data/garbage';
 
 export type CollectionStatus = 'Today' | 'Tomorrow' | 'Later this week' | 'No schedule found';
 

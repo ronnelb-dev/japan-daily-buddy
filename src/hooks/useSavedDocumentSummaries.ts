@@ -44,10 +44,15 @@ function normalizeImportantFields(value: unknown): DocumentImportantField[] {
 
       const label = normalizeText(field.label);
       const fieldValue = normalizeText(field.value);
+      const explanation = normalizeText(field.explanation);
 
       if (!label || !fieldValue) return null;
 
-      return { label, value: fieldValue };
+      return {
+        label,
+        value: fieldValue,
+        ...(explanation ? { explanation } : {}),
+      };
     })
     .filter((field): field is DocumentImportantField => field !== null);
 }

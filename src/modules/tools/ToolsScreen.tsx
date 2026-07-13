@@ -6,7 +6,7 @@ import { ModuleCard } from '@/components/modules/ModuleCard';
 import { InfoBanner } from '@/components/ui/InfoBanner';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { SectionHeader } from '@/components/ui/SectionHeader';
-import { Colors, FontSize, Spacing } from '@/constants/theme';
+import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
 import type { DashboardIcon } from '@/modules/dashboard/dashboard.types';
 
 type ToolStatus = 'ready' | 'comingSoon';
@@ -20,129 +20,164 @@ type ToolItem = {
   icon: DashboardIcon;
 };
 
-const TOOL_ITEMS: ToolItem[] = [
+type ToolSection = {
+  id: string;
+  title: string;
+  description: string;
+  items: ToolItem[];
+};
+
+const TOOL_SECTIONS: ToolSection[] = [
   {
-    id: 'garbage',
-    title: 'Garbage Helper',
-    description: 'Check sample sorting rules and collection reminders.',
-    href: '/garbage' as Href,
-    status: 'ready',
-    icon: {
-      name: { ios: 'trash.fill', android: 'delete', web: 'delete' },
-      fallback: '♻',
-    },
-  },
-  {
-    id: 'expenses',
-    title: 'Expense Tracker',
-    description: 'Track daily spending and review weekly or monthly totals.',
-    href: '/expenses' as Href,
-    status: 'ready',
-    icon: {
-      name: { ios: 'yensign.circle.fill', android: 'payments', web: 'payments' },
-      fallback: '¥',
-    },
-  },
-  {
-    id: 'emergency',
-    title: 'Emergency Guide',
-    description: 'Find 110, 119, important contacts, and emergency-bag prep.',
-    href: '/emergency' as Href,
-    status: 'ready',
-    icon: {
-      name: { ios: 'cross.case.fill', android: 'emergency', web: 'emergency' },
-      fallback: '!',
-    },
-  },
-  {
-    id: 'move-in',
-    title: 'Move-in Checklist',
-    description: 'Follow practical setup tasks for your first weeks in Japan.',
-    href: '/move-in' as Href,
-    status: 'ready',
-    icon: {
-      name: { ios: 'checklist', android: 'checklist', web: 'checklist' },
-      fallback: '✓',
-    },
-  },
-  {
-    id: 'clinic',
-    title: 'Clinic Helper',
-    description: 'Use Japanese phrases for symptoms, medicine, and appointments.',
-    href: '/clinic' as Href,
-    status: 'ready',
-    icon: {
-      name: { ios: 'cross.case.fill', android: 'medical_services', web: 'medical_services' },
-      fallback: '医',
-    },
-  },
-  {
-    id: 'conversation',
-    title: 'Conversation Helper',
-    description: 'Generate or choose simple Japanese phrases for daily-life situations.',
-    href: '/conversation' as Href,
-    status: 'ready',
-    icon: {
-      name: { ios: 'message.fill', android: 'chat', web: 'chat' },
-      fallback: '会',
-    },
-  },
-  {
-    id: 'document',
-    title: 'Document Helper',
-    description: 'Paste Japanese text and get a safe mock summary.',
-    href: '/document' as Href,
-    status: 'ready',
-    icon: {
-      name: { ios: 'doc.text.fill', android: 'description', web: 'description' },
-      fallback: '文',
-    },
-  },
-  {
-    id: 'train-pass',
-    title: 'Train Pass Helper',
-    description: 'Compare commute costs and pass value for regular routes.',
-    status: 'comingSoon',
-    icon: {
-      name: { ios: 'tram.fill', android: 'train', web: 'train' },
-      fallback: '電',
-    },
-  },
-  {
-    id: 'address',
-    title: 'Address Formatter',
-    description: 'Prepare Japanese address text for deliveries and forms.',
-    status: 'comingSoon',
-    icon: {
-      name: { ios: 'house.fill', android: 'home', web: 'home' },
-      fallback: '住',
-    },
-  },
-  {
-    id: 'grocery',
-    title: 'Grocery Label',
-    description: 'Understand common label words while shopping.',
-    href: '/grocery' as Href,
-    status: 'ready',
-    icon: {
-      name: {
-        ios: 'basket.fill',
-        android: 'local_grocery_store',
-        web: 'local_grocery_store',
+    id: 'daily-life',
+    title: 'Daily Life',
+    description: 'Start here for everyday tasks like trash, money, moving in, and emergencies.',
+    items: [
+      {
+        id: 'garbage',
+        title: 'Garbage Helper',
+        description: 'Check sample trash rules and see the next collection day.',
+        href: '/garbage' as Href,
+        status: 'ready',
+        icon: {
+          name: { ios: 'trash.fill', android: 'delete', web: 'delete' },
+          fallback: '♻',
+        },
       },
-      fallback: '買',
-    },
+      {
+        id: 'emergency',
+        title: 'Emergency Guide',
+        description: 'Keep 110, 119, contacts, and emergency prep in one place.',
+        href: '/emergency' as Href,
+        status: 'ready',
+        icon: {
+          name: { ios: 'cross.case.fill', android: 'emergency', web: 'emergency' },
+          fallback: '!',
+        },
+      },
+      {
+        id: 'expenses',
+        title: 'Expense Tracker',
+        description: 'Track daily spending and review weekly or monthly totals.',
+        href: '/expenses' as Href,
+        status: 'ready',
+        icon: {
+          name: { ios: 'yensign.circle.fill', android: 'payments', web: 'payments' },
+          fallback: '¥',
+        },
+      },
+      {
+        id: 'move-in',
+        title: 'Move-in Checklist',
+        description: 'Follow practical setup tasks for your first weeks in Japan.',
+        href: '/move-in' as Href,
+        status: 'ready',
+        icon: {
+          name: { ios: 'checklist', android: 'checklist', web: 'checklist' },
+          fallback: '✓',
+        },
+      },
+    ],
   },
   {
-    id: 'work-phrases',
-    title: 'Work Phrase Practice',
-    description: 'Practice useful Japanese phrases for part-time work.',
-    href: '/work-phrases' as Href,
-    status: 'ready',
-    icon: {
-      name: { ios: 'briefcase.fill', android: 'work', web: 'work' },
-      fallback: '働',
-    },
+    id: 'japanese-help',
+    title: 'Japanese Help',
+    description: 'Simple help for speaking, reading, and handling everyday forms.',
+    items: [
+      {
+        id: 'clinic',
+        title: 'Clinic Helper',
+        description: 'Use Japanese phrases for symptoms, medicine, and appointments.',
+        href: '/clinic' as Href,
+        status: 'ready',
+        icon: {
+          name: { ios: 'cross.case.fill', android: 'medical_services', web: 'medical_services' },
+          fallback: '医',
+        },
+      },
+      {
+        id: 'conversation',
+        title: 'Conversation Helper',
+        description: 'Generate or choose simple Japanese phrases for daily situations.',
+        href: '/conversation' as Href,
+        status: 'ready',
+        icon: {
+          name: { ios: 'message.fill', android: 'chat', web: 'chat' },
+          fallback: '会',
+        },
+      },
+      {
+        id: 'document',
+        title: 'Document Helper',
+        description: 'Paste Japanese text and get a safe mock summary.',
+        href: '/document' as Href,
+        status: 'ready',
+        icon: {
+          name: { ios: 'doc.text.fill', android: 'description', web: 'description' },
+          fallback: '文',
+        },
+      },
+      {
+        id: 'grocery',
+        title: 'Grocery Label',
+        description: 'Understand common label words while shopping.',
+        href: '/grocery' as Href,
+        status: 'ready',
+        icon: {
+          name: {
+            ios: 'basket.fill',
+            android: 'local_grocery_store',
+            web: 'local_grocery_store',
+          },
+          fallback: '買',
+        },
+      },
+    ],
+  },
+  {
+    id: 'ai-helpers',
+    title: 'AI Helpers',
+    description: 'Mock or Gemini-powered helpers for text, image, and phrase support.',
+    items: [
+      {
+        id: 'work-phrases',
+        title: 'Work Phrase Practice',
+        description: 'Practice useful Japanese phrases for part-time work.',
+        href: '/work-phrases' as Href,
+        status: 'ready',
+        icon: {
+          name: { ios: 'briefcase.fill', android: 'work', web: 'work' },
+          fallback: '働',
+        },
+      },
+      {
+        id: 'train-pass',
+        title: 'Train Pass Helper',
+        description: 'Compare commute costs and pass value for regular routes.',
+        status: 'comingSoon',
+        icon: {
+          name: { ios: 'tram.fill', android: 'train', web: 'train' },
+          fallback: '電',
+        },
+      },
+    ],
+  },
+  {
+    id: 'safety-settings',
+    title: 'Safety / Settings',
+    description: 'Account, privacy, and app controls that keep the app safe and easy to manage.',
+    items: [
+      {
+        id: 'address',
+        title: 'Address Formatter',
+        description: 'Prepare Japanese address text for deliveries and forms.',
+        status: 'comingSoon',
+        icon: {
+          name: { ios: 'house.fill', android: 'home', web: 'home' },
+          fallback: '住',
+        },
+      },
+    ],
   },
 ];
 
@@ -165,6 +200,44 @@ function ToolSymbol({
   );
 }
 
+function ToolSectionCard({ section }: { section: ToolSection }) {
+  return (
+    <View style={styles.section}>
+      <SectionHeader title={section.title} description={section.description} />
+      <View style={styles.toolGrid}>
+        {section.items.map((tool) => {
+          const isReady = tool.status === 'ready';
+          const cardStyle = StyleSheet.flatten([
+            styles.toolCard,
+            section.id === 'daily-life' && styles.priorityCard,
+            section.id === 'safety-settings' && styles.comingSoonCard,
+          ]);
+          const card = (
+            <ModuleCard
+              key={tool.id}
+              title={tool.title}
+              description={tool.description}
+              icon={<ToolSymbol icon={tool.icon} />}
+              badge={<Text style={styles.badgeText}>{isReady ? 'Ready' : 'Coming soon'}</Text>}
+              disabled={!isReady}
+              accessibilityHint={isReady ? `Opens ${tool.title}` : `${tool.title} is coming soon`}
+              style={cardStyle}
+            />
+          );
+
+          return isReady && tool.href ? (
+            <Link key={tool.id} href={tool.href} asChild>
+              {card}
+            </Link>
+          ) : (
+            <View key={tool.id}>{card}</View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 export function ToolsScreen() {
   return (
     <ScreenContainer contentContainerStyle={styles.screenContent}>
@@ -173,50 +246,18 @@ export function ToolsScreen() {
           Tools
         </Text>
         <Text style={styles.screenSubtitle}>
-          Practical local-first helpers for everyday life in Japan.
+          Practical helpers for everyday life in Japan, organized by what you need first.
         </Text>
       </View>
 
       <InfoBanner
-        title="Local-first MVP"
-        description="Available tools use mock or on-device data only. Future tools are labeled clearly."
+        title="Local-first tools"
+        description="Ready tools use mock or on-device data first. AI-powered results are labeled clearly."
       />
 
-      <View style={styles.section}>
-        <SectionHeader
-          title="Everyday helpers"
-          description="Open the MVP modules that are ready, or see what is coming next."
-        />
-
-        <View style={styles.toolGrid}>
-          {TOOL_ITEMS.map((tool) => {
-            const isReady = tool.status === 'ready';
-
-            const card = (
-              <ModuleCard
-                key={tool.id}
-                title={tool.title}
-                description={tool.description}
-                icon={<ToolSymbol icon={tool.icon} />}
-                badge={<Text style={styles.badgeText}>{isReady ? 'Ready' : 'Coming soon'}</Text>}
-                disabled={!isReady}
-                accessibilityHint={
-                  isReady ? `Opens ${tool.title}` : `${tool.title} is coming soon`
-                }
-                style={styles.toolCard}
-              />
-            );
-
-            return isReady && tool.href ? (
-              <Link key={tool.id} href={tool.href} asChild>
-                {card}
-              </Link>
-            ) : (
-              card
-            );
-          })}
-        </View>
-      </View>
+      {TOOL_SECTIONS.map((section) => (
+        <ToolSectionCard key={section.id} section={section} />
+      ))}
     </ScreenContainer>
   );
 }
@@ -225,7 +266,7 @@ const styles = StyleSheet.create({
   screenContent: {
     paddingTop: Platform.select({ web: 96, default: Spacing.lg }),
     paddingBottom: Spacing.xxl + 80,
-    gap: Spacing.xl,
+    gap: Spacing.lg,
   },
   titleBlock: {
     gap: Spacing.xs,
@@ -252,6 +293,12 @@ const styles = StyleSheet.create({
   toolCard: {
     flexGrow: 1,
     flexBasis: 150,
+  },
+  priorityCard: {
+    flexBasis: 156,
+  },
+  comingSoonCard: {
+    opacity: 0.82,
   },
   badgeText: {
     color: Colors.light.textPrimary,

@@ -13,10 +13,12 @@ export type DocumentLanguageMode = 'english' | 'taglish';
 export type DocumentImportantField = {
   label: string;
   value: string;
+  explanation?: string;
 };
 
 export type DocumentAiResult = {
   detectedLanguage: string;
+  extractedText?: string;
   simpleSummary: string;
   translation: string;
   importantFields: DocumentImportantField[];

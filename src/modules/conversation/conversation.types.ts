@@ -34,3 +34,14 @@ export type MockConversationHelpResponse = {
   suggestedReplies: string[];
   source: 'mock';
 };
+
+export type ConversationHelpGeminiResponse = {
+  japanesePhrase: string;
+  romaji: string;
+  englishMeaning: string;
+  taglishMeaning?: string;
+  suggestedReplies: string[];
+  usageNotes: string[];
+  warnings: string[];
+  disclaimer: string;
+};

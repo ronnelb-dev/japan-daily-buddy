@@ -8,7 +8,7 @@ export type GroceryConcern =
   | 'spicyFood'
   | 'dairy'
   | 'seafood'
-  | 'vegetarian'
+  | 'vegetarianConcern'
   | 'expirationDate'
   | 'cookingInstructions';
 
@@ -35,8 +35,8 @@ export type GroceryLabelAnalysisRequest = {
 
 export type GroceryLabelAnalysisResult = {
   productType: string;
+  extractedText?: string;
   ingredientsSummary: string;
-  nutritionInfo: string;
   allergenWarnings: string[];
   dietaryWarnings: string[];
   expirationInfo: string;
@@ -44,6 +44,7 @@ export type GroceryLabelAnalysisResult = {
   cookingInstructions: string;
   simpleExplanation: string;
   suggestedAction: string;
+  warnings: string[];
   disclaimer: string;
 };
 
@@ -51,16 +52,20 @@ export type SavedGroceryScan = {
   id: string;
   inputPreview: string;
   productType: string;
+  extractedText?: string;
   simpleExplanation: string;
   ingredientsSummary: string;
+  nutritionInfo?: string;
   allergenWarnings: string[];
   dietaryWarnings: string[];
   expirationInfo: string;
   storageInfo: string;
   cookingInstructions: string;
   suggestedAction: string;
+  warnings?: string[];
   disclaimer: string;
   languageMode: GroceryLanguageMode;
   concerns: GroceryConcern[];
   createdAt: string;
+  updatedAt?: string;
 };

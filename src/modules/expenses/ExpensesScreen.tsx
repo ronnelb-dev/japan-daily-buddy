@@ -1,5 +1,13 @@
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { AppButton } from '@/components/ui/AppButton';
@@ -10,6 +18,7 @@ import { InfoBanner } from '@/components/ui/InfoBanner';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
+import { useExpenseSync } from '@/hooks/useExpenseSync';
 import { useExpenses } from '@/hooks/useExpenses';
 import type { Expense, ExpenseCategory } from '@/modules/expenses/expenses.types';
 import {
@@ -85,16 +94,360 @@ function validateForm(form: ExpenseForm) {
   };
 }
 
+function parseLocalDateString(dateString: string) {
+  const [year, month, day] = dateString.split('-').map(Number);
+
+  if (!year || !month || !day) return null;
+
+  return new Date(year, month - 1, day);
+}
+
+function formatDisplayDate(dateString: string) {
+  const date = parseLocalDateString(dateString);
+
+  if (!date) return dateString;
+
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(date);
+}
+
+function formatMonthLabel(date: Date) {
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'long',
+    year: 'numeric',
+  }).format(date);
+}
+
+function toISODateString(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
+}
+
+function startOfMonth(date: Date) {
+  return new Date(date.getFullYear(), date.getMonth(), 1);
+}
+
+function addMonths(date: Date, offset: number) {
+  return new Date(date.getFullYear(), date.getMonth() + offset, 1);
+}
+
+function buildCalendarDays(monthDate: Date) {
+  const firstOfMonth = startOfMonth(monthDate);
+  const startWeekday = firstOfMonth.getDay();
+  const daysInMonth = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0).getDate();
+  const cells: Array<{ key: string; date?: Date }> = [];
+
+  for (let index = 0; index < startWeekday; index += 1) {
+    cells.push({ key: `blank-${index}` });
+  }
+
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    cells.push({
+      key: `${monthDate.getFullYear()}-${monthDate.getMonth()}-${day}`,
+      date: new Date(monthDate.getFullYear(), monthDate.getMonth(), day),
+    });
+  }
+
+  return cells;
+}
+
+function DatePickerField({
+  label,
+  value,
+  helperText,
+  onPress,
+  error,
+}: {
+  label: string;
+  value: string;
+  helperText?: string;
+  onPress: () => void;
+  error?: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={helperText ?? 'Opens a date picker'}
+      onPress={onPress}
+      style={({ pressed }) => [styles.dateField, pressed && styles.dateFieldPressed, error && styles.dateFieldError]}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      <Text style={styles.dateFieldValue}>{value}</Text>
+      {helperText ? <Text style={styles.dateFieldHelper}>{helperText}</Text> : null}
+      {error ? <Text style={styles.dateFieldErrorText}>{error}</Text> : null}
+    </Pressable>
+  );
+}
+
+function DatePickerModal({
+  visible,
+  value,
+  onChange,
+  onClose,
+}: {
+  visible: boolean;
+  value: string;
+  onChange: (nextValue: string) => void;
+  onClose: () => void;
+}) {
+  const [visibleMonth, setVisibleMonth] = useState(() => {
+    const parsed = parseLocalDateString(value) ?? new Date();
+
+    return startOfMonth(parsed);
+  });
+  const [draftValue, setDraftValue] = useState(value);
+
+  useEffect(() => {
+    if (!visible) return;
+
+    const parsed = parseLocalDateString(value) ?? new Date();
+    setDraftValue(value);
+    setVisibleMonth(startOfMonth(parsed));
+  }, [value, visible]);
+
+  if (!visible) return null;
+
+  const calendarDays = buildCalendarDays(visibleMonth);
+  const selectedDate = parseLocalDateString(draftValue);
+  const today = new Date();
+
+  const handleSelect = (nextDate: Date) => {
+    setDraftValue(toISODateString(nextDate));
+  };
+
+  const handleConfirm = () => {
+    onChange(draftValue);
+    onClose();
+  };
+
+  return (
+    <Modal animationType="fade" transparent visible onRequestClose={onClose}>
+      <View style={styles.modalBackdrop}>
+        <Pressable style={styles.modalBackdropPressable} onPress={onClose} />
+        <View style={styles.datePickerSheet}>
+          <View style={styles.datePickerHeader}>
+            <Text style={styles.datePickerTitle}>Choose date</Text>
+            <Text style={styles.datePickerSubtitle}>
+              Select the date of the expense. This keeps the list and totals accurate.
+            </Text>
+          </View>
+
+          <View style={styles.monthNav}>
+            <AppButton
+              variant="outline"
+              onPress={() => setVisibleMonth((current) => addMonths(current, -1))}
+              style={styles.monthButton}>
+              Previous
+            </AppButton>
+            <Text style={styles.monthLabel}>{formatMonthLabel(visibleMonth)}</Text>
+            <AppButton
+              variant="outline"
+              onPress={() => setVisibleMonth((current) => addMonths(current, 1))}
+              style={styles.monthButton}>
+              Next
+            </AppButton>
+          </View>
+
+          <View style={styles.weekdayRow}>
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((label) => (
+              <Text key={label} style={styles.weekdayLabel}>
+                {label}
+              </Text>
+            ))}
+          </View>
+
+          <View style={styles.calendarGrid}>
+            {calendarDays.map((cell) => {
+              if (!cell.date) {
+                return <View key={cell.key} style={styles.calendarBlank} />;
+              }
+
+              const cellDate = cell.date;
+              const isSelected = selectedDate
+                ? toISODateString(cellDate) === toISODateString(selectedDate)
+                : false;
+              const isToday =
+                toISODateString(cellDate) === toISODateString(today);
+
+              return (
+                <Pressable
+                  key={cell.key}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isSelected }}
+                  onPress={() => handleSelect(cellDate)}
+                  style={({ pressed }) => [
+                    styles.calendarDay,
+                    isSelected && styles.calendarDaySelected,
+                    isToday && !isSelected && styles.calendarDayToday,
+                    pressed && styles.calendarDayPressed,
+                  ]}>
+                  <Text style={[styles.calendarDayText, isSelected && styles.calendarDayTextSelected]}>
+                    {cellDate.getDate()}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <View style={styles.datePickerFooter}>
+            <AppButton
+              variant="outline"
+              fullWidth
+              onPress={() => {
+                handleSelect(new Date());
+                setVisibleMonth(startOfMonth(new Date()));
+              }}>
+              Today
+            </AppButton>
+            <AppButton variant="outline" fullWidth onPress={onClose}>
+              Cancel
+            </AppButton>
+            <AppButton fullWidth onPress={handleConfirm}>
+              Use date
+            </AppButton>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function ExpenseStatCard({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+}) {
+  return (
+    <View style={styles.statCard}>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statValue}>{value}</Text>
+      <Text style={styles.statHint}>{hint}</Text>
+    </View>
+  );
+}
+
+function SectionShell({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={styles.section}>
+      <SectionHeader title={title} description={description} />
+      {children}
+    </View>
+  );
+}
+
+function CategoryBreakdownRow({
+  label,
+  amount,
+  share,
+}: {
+  label: string;
+  amount: number;
+  share: number;
+}) {
+  return (
+    <View style={styles.breakdownRow}>
+      <View style={styles.breakdownTopRow}>
+        <Text style={styles.breakdownLabel}>{label}</Text>
+        <Text style={styles.breakdownAmount}>{formatYen(amount)}</Text>
+      </View>
+      <View style={styles.breakdownTrack}>
+        <View style={[styles.breakdownFill, { width: `${Math.max(share, 6)}%` }]} />
+      </View>
+    </View>
+  );
+}
+
+function RecentExpenseRow({
+  expense,
+  onDelete,
+}: {
+  expense: Expense;
+  onDelete: () => void;
+}) {
+  return (
+    <AppCard style={styles.recentExpenseCard}>
+      <View style={styles.expenseHeader}>
+        <View style={styles.expenseTitleBlock}>
+          <Text style={styles.expenseTitle}>{expense.title}</Text>
+          <Text style={styles.expenseMeta}>
+            {getExpenseCategoryLabel(expense.category)} • {expense.date}
+          </Text>
+        </View>
+        <Text style={styles.expenseAmount}>{formatYen(expense.amountYen)}</Text>
+      </View>
+
+      {expense.note ? <Text style={styles.expenseNote}>{expense.note}</Text> : null}
+
+      <AppButton variant="outline" accessibilityHint={`Starts delete confirmation for ${expense.title}`} onPress={onDelete}>
+        Delete expense
+      </AppButton>
+    </AppCard>
+  );
+}
+
 export function ExpensesScreen() {
   const router = useRouter();
   const { expenses, isLoading, isSaving, error, addExpense, deleteExpense } = useExpenses();
+  const {
+    status: cloudStatus,
+    syncSettings: cloudSyncSettings,
+    isRefreshing: isLoadingCloudSync,
+    isSyncing,
+    error: cloudSyncError,
+    syncNow,
+  } = useExpenseSync();
   const [form, setForm] = useState<ExpenseForm>(DEFAULT_FORM);
   const [formErrors, setFormErrors] = useState<FormErrors>({});
   const [status, setStatus] = useState<'idle' | 'saved' | 'deleted'>('idle');
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const weeklyTotal = useMemo(() => getWeeklyExpenseTotal(expenses), [expenses]);
   const monthlyTotal = useMemo(() => getMonthlyExpenseTotal(expenses), [expenses]);
   const recentExpenses = useMemo(() => sortRecentExpenses(expenses), [expenses]);
+
+  const categoryBreakdown = useMemo(() => {
+    const totals = EXPENSE_CATEGORIES.map((category) => {
+      const total = expenses
+        .filter((expense) => expense.category === category.id)
+        .reduce((sum, expense) => sum + expense.amountYen, 0);
+
+      return {
+        id: category.id,
+        label: category.label,
+        total,
+      };
+    }).filter((item) => item.total > 0);
+
+    const totalAmount = totals.reduce((sum, item) => sum + item.total, 0);
+
+    return totals
+      .sort((first, second) => second.total - first.total)
+      .map((item) => ({
+        ...item,
+        share: totalAmount > 0 ? Math.round((item.total / totalAmount) * 100) : 0,
+      }));
+  }, [expenses]);
+
+  const topCategory = categoryBreakdown[0] ?? null;
 
   const updateField = <Key extends keyof ExpenseForm>(key: Key, value: ExpenseForm[Key]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -140,8 +493,21 @@ export function ExpensesScreen() {
     }
   };
 
+  const handleSyncNow = async () => {
+    await syncNow();
+  };
+
   return (
     <ScreenContainer contentContainerStyle={styles.screenContent} keyboardShouldPersistTaps="handled">
+      <DatePickerModal
+        visible={isDatePickerOpen}
+        value={form.date}
+        onChange={(nextValue) => {
+          updateField('date', nextValue);
+        }}
+        onClose={() => setIsDatePickerOpen(false)}
+      />
+
       <View style={styles.titleBlock}>
         <Text accessibilityRole="header" style={styles.screenTitle}>
           Expense Tracker
@@ -151,10 +517,73 @@ export function ExpensesScreen() {
         </Text>
       </View>
 
+      <AppCard style={styles.heroCard}>
+        <View style={styles.heroCopy}>
+          <Text style={styles.cardEyebrow}>At a glance</Text>
+          <Text style={styles.heroTitle}>Keep track of spending in yen without losing the big picture.</Text>
+          <Text style={styles.cardDescription}>
+            Weekly and monthly totals are shown first, followed by category patterns and your most
+            recent entries.
+          </Text>
+        </View>
+        <View style={styles.heroStatsRow}>
+          <ExpenseStatCard
+            label="This week"
+            value={formatYen(weeklyTotal)}
+            hint="Monday through Sunday"
+          />
+          <ExpenseStatCard
+            label="This month"
+            value={formatYen(monthlyTotal)}
+            hint="Current calendar month"
+          />
+          <ExpenseStatCard
+            label="Entries"
+            value={`${recentExpenses.length}`}
+            hint={recentExpenses.length ? 'saved locally' : 'nothing saved yet'}
+          />
+        </View>
+      </AppCard>
+
       <InfoBanner
         title="Local-only expense log"
         description="For this MVP, expenses stay on your device and are used only for simple weekly and monthly totals."
       />
+
+      <AppCard style={styles.syncCard}>
+        <View style={styles.syncCopy}>
+          <Text style={styles.cardEyebrow}>Cloud Sync</Text>
+          <Text style={styles.cardTitle}>
+            {!cloudStatus?.isSignedIn
+              ? 'Guest mode'
+              : cloudSyncSettings.syncExpenses
+              ? 'Cloud backup on'
+              : 'Local only'}
+          </Text>
+          <Text style={styles.helperText}>
+            {cloudStatus?.notice ??
+              'Expenses are saved on this device. They will sync when cloud backup is available.'}
+          </Text>
+          {cloudSyncSettings.lastExpenseSyncedAt ? (
+            <Text style={styles.helperText}>
+              Last synced: {new Date(cloudSyncSettings.lastExpenseSyncedAt).toLocaleString()}
+            </Text>
+          ) : null}
+        </View>
+        {cloudSyncSettings.syncExpenses ? (
+          isLoadingCloudSync || isSyncing ? (
+            <ActivityIndicator color={Colors.light.primary} />
+          ) : (
+            <AppButton variant="outline" onPress={() => void handleSyncNow()}>
+              Sync now
+            </AppButton>
+          )
+        ) : null}
+      </AppCard>
+
+      {cloudSyncError ? (
+        <InfoBanner variant="warning" title="Cloud sync" description={cloudSyncError} />
+      ) : null}
 
       {status === 'saved' ? (
         <InfoBanner variant="success" title="Expense saved" description="Your totals and recent list are updated." />
@@ -166,104 +595,51 @@ export function ExpensesScreen() {
 
       {error ? <InfoBanner variant="warning" title="Expense storage issue" description={error} /> : null}
 
-      <View style={styles.summaryGrid}>
+      <SectionShell
+        title="Spending pattern"
+        description="These totals help you scan where money is going before you open the full list.">
         <AppCard style={styles.summaryCard}>
-          <Text style={styles.cardEyebrow}>This week</Text>
-          <Text style={styles.metric}>{formatYen(weeklyTotal)}</Text>
-          <Text style={styles.helperText}>Monday through Sunday</Text>
-        </AppCard>
-        <AppCard style={styles.summaryCard}>
-          <Text style={styles.cardEyebrow}>This month</Text>
-          <Text style={styles.metric}>{formatYen(monthlyTotal)}</Text>
-          <Text style={styles.helperText}>Current calendar month</Text>
-        </AppCard>
-      </View>
-
-      <View style={styles.section}>
-        <SectionHeader title="Add expense" description="Keep it lightweight — title, yen amount, category, and date." />
-        <AppCard style={styles.formCard}>
-          <AppTextInput
-            label="Title"
-            value={form.title}
-            placeholder="Example: Lunch"
-            autoCapitalize="sentences"
-            returnKeyType="next"
-            error={formErrors.title}
-            onChangeText={(value) => updateField('title', value)}
-          />
-
-          <View style={styles.formRow}>
-            <AppTextInput
-              label="Amount (¥)"
-              value={form.amountYen}
-              placeholder="1200"
-              keyboardType="number-pad"
-              returnKeyType="next"
-              error={formErrors.amountYen}
-              containerStyle={styles.formRowField}
-              onChangeText={(value) => updateField('amountYen', value)}
-            />
-            <AppTextInput
-              label="Date"
-              value={form.date}
-              placeholder="YYYY-MM-DD"
-              autoCapitalize="none"
-              returnKeyType="next"
-              error={formErrors.date}
-              containerStyle={styles.formRowField}
-              onChangeText={(value) => updateField('date', value)}
-            />
-          </View>
-
-          <View style={styles.categoryBlock}>
-            <Text style={styles.fieldLabel}>Category</Text>
-            <View accessibilityRole="radiogroup" style={styles.categoryGrid}>
-              {EXPENSE_CATEGORIES.map((category) => {
-                const isSelected = form.category === category.id;
-
-                return (
-                  <Pressable
-                    key={category.id}
-                    accessibilityRole="radio"
-                    accessibilityLabel={category.label}
-                    accessibilityState={{ checked: isSelected }}
-                    onPress={() => updateField('category', category.id)}
-                    style={({ pressed }) => [
-                      styles.categoryChoice,
-                      isSelected && styles.categoryChoiceSelected,
-                      pressed && styles.categoryChoicePressed,
-                    ]}>
-                    <Text style={[styles.categoryText, isSelected && styles.categoryTextSelected]}>
-                      {category.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+          <View style={styles.patternHeader}>
+            <View style={styles.patternCopy}>
+              <Text style={styles.patternLabel}>Top category</Text>
+              <Text style={styles.patternTitle}>
+                {topCategory ? topCategory.label : 'No category yet'}
+              </Text>
+              <Text style={styles.helperText}>
+                {topCategory ? `${formatYen(topCategory.total)} spent in this category` : 'Add a few expenses to see a pattern.'}
+              </Text>
+            </View>
+            <View style={styles.patternMetric}>
+              <Text style={styles.patternMetricValue}>
+                {expenses.length ? `${Math.round((weeklyTotal / Math.max(monthlyTotal, 1)) * 100)}%` : '0%'}
+              </Text>
+              <Text style={styles.patternMetricHint}>week vs month</Text>
             </View>
           </View>
 
-          <AppTextInput
-            label="Note"
-            value={form.note}
-            placeholder="Optional"
-            multiline
-            textAlignVertical="top"
-            style={styles.noteInput}
-            onChangeText={(value) => updateField('note', value)}
-          />
-
-          <AppButton fullWidth loading={isSaving} onPress={() => void handleAddExpense()}>
-            Save expense
-          </AppButton>
+          <View style={styles.breakdownList}>
+            {categoryBreakdown.length > 0 ? (
+              categoryBreakdown.map((category) => (
+                <CategoryBreakdownRow
+                  key={category.id}
+                  label={category.label}
+                  amount={category.total}
+                  share={category.share}
+                />
+              ))
+            ) : (
+              <EmptyState
+                title="No category totals yet"
+                description="As you add expenses, this area will show where most of your yen goes."
+              />
+            )}
+          </View>
         </AppCard>
-      </View>
+      </SectionShell>
 
-      <View style={styles.section}>
-        <SectionHeader
-          title="Recent expenses"
-          description={recentExpenses.length ? `${recentExpenses.length} saved locally` : 'Nothing saved yet'}
-        />
-
+      <SectionShell
+        title="Recent expenses"
+        description={recentExpenses.length ? `${recentExpenses.length} saved locally` : 'Nothing saved yet'}>
         {isLoading ? (
           <AppCard style={styles.loadingCard}>
             <ActivityIndicator color={Colors.light.primary} />
@@ -274,7 +650,7 @@ export function ExpensesScreen() {
         {!isLoading && recentExpenses.length === 0 ? (
           <EmptyState
             title="No expenses yet"
-            description="Add your first expense above. It will stay on this device for the MVP."
+            description="Add your first expense below. It will stay on this device for the MVP."
           />
         ) : null}
 
@@ -330,7 +706,86 @@ export function ExpensesScreen() {
             })}
           </View>
         ) : null}
-      </View>
+      </SectionShell>
+
+      <SectionShell
+        title="Add expense"
+        description="Keep it lightweight — title, yen amount, category, and date.">
+        <AppCard style={styles.formCard}>
+          <AppTextInput
+            label="Title"
+            value={form.title}
+            placeholder="Example: Lunch"
+            autoCapitalize="sentences"
+            returnKeyType="next"
+            error={formErrors.title}
+            onChangeText={(value) => updateField('title', value)}
+          />
+
+          <View style={styles.formRow}>
+            <AppTextInput
+              label="Amount (¥)"
+              value={form.amountYen}
+              placeholder="1200"
+              keyboardType="number-pad"
+              returnKeyType="next"
+              error={formErrors.amountYen}
+              containerStyle={styles.formRowField}
+              onChangeText={(value) => updateField('amountYen', value)}
+            />
+            <View style={styles.formRowField}>
+              <DatePickerField
+                label="Date"
+                value={formatDisplayDate(form.date)}
+                helperText="Tap to choose a date"
+                error={formErrors.date}
+                onPress={() => setIsDatePickerOpen(true)}
+              />
+            </View>
+          </View>
+
+          <View style={styles.categoryBlock}>
+            <Text style={styles.fieldLabel}>Category</Text>
+            <View accessibilityRole="radiogroup" style={styles.categoryGrid}>
+              {EXPENSE_CATEGORIES.map((category) => {
+                const isSelected = form.category === category.id;
+
+                return (
+                  <Pressable
+                    key={category.id}
+                    accessibilityRole="radio"
+                    accessibilityLabel={category.label}
+                    accessibilityState={{ checked: isSelected }}
+                    onPress={() => updateField('category', category.id)}
+                    style={({ pressed }) => [
+                      styles.categoryChoice,
+                      isSelected && styles.categoryChoiceSelected,
+                      pressed && styles.categoryChoicePressed,
+                    ]}>
+                    <Text style={[styles.categoryText, isSelected && styles.categoryTextSelected]}>
+                      {category.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <AppTextInput
+            label="Note"
+            value={form.note}
+            placeholder="Optional"
+            multiline
+            textAlignVertical="top"
+            style={styles.noteInput}
+            onChangeText={(value) => updateField('note', value)}
+          />
+
+          <AppButton fullWidth loading={isSaving} onPress={() => void handleAddExpense()}>
+            Save expense
+          </AppButton>
+        </AppCard>
+      </SectionShell>
 
       <AppButton
         accessibilityHint="Returns to the Japan Life Dashboard"
@@ -363,37 +818,279 @@ const styles = StyleSheet.create({
     fontSize: FontSize.md,
     lineHeight: 22,
   },
-  summaryGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.md,
+  heroCard: {
+    gap: Spacing.lg,
   },
-  summaryCard: {
-    flexGrow: 1,
-    flexBasis: 220,
-    gap: Spacing.sm,
+  heroCopy: {
+    gap: Spacing.xs,
   },
   cardEyebrow: {
-    color: Colors.light.textSecondary,
-    fontSize: FontSize.sm,
-    lineHeight: 19,
+    color: Colors.light.primary,
+    fontSize: FontSize.xs,
+    lineHeight: 16,
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
-  metric: {
+  heroTitle: {
     color: Colors.light.textPrimary,
-    fontSize: FontSize.xxl,
-    lineHeight: 38,
-    fontWeight: '800',
+    fontSize: 22,
+    lineHeight: 30,
+    fontWeight: '700',
   },
-  helperText: {
+  cardDescription: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.md,
+    lineHeight: 22,
+  },
+  heroStatsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  dateField: {
+    minHeight: 88,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.md,
+    backgroundColor: Colors.light.card,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    borderRadius: Radius.md,
+    gap: Spacing.xs,
+  },
+  dateFieldPressed: {
+    backgroundColor: Colors.light.softYellow,
+  },
+  dateFieldError: {
+    borderColor: Colors.light.primary,
+    backgroundColor: Colors.light.softRed,
+  },
+  dateFieldValue: {
+    color: Colors.light.textPrimary,
+    fontSize: FontSize.md,
+    lineHeight: 22,
+    fontWeight: '700',
+  },
+  dateFieldHelper: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.xs,
+    lineHeight: 16,
+  },
+  dateFieldErrorText: {
+    color: Colors.light.primary,
+    fontSize: FontSize.xs,
+    lineHeight: 16,
+    fontWeight: '600',
+  },
+  modalBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+  },
+  modalBackdropPressable: {
+    ...StyleSheet.absoluteFill,
+  },
+  datePickerSheet: {
+    gap: Spacing.md,
+    padding: Spacing.lg,
+    paddingBottom: Spacing.xl + 12,
+    backgroundColor: Colors.light.background,
+    borderTopLeftRadius: Radius.xl,
+    borderTopRightRadius: Radius.xl,
+  },
+  datePickerHeader: {
+    gap: Spacing.xs,
+  },
+  datePickerTitle: {
+    color: Colors.light.textPrimary,
+    fontSize: FontSize.lg,
+    lineHeight: 24,
+    fontWeight: '700',
+  },
+  datePickerSubtitle: {
     color: Colors.light.textSecondary,
     fontSize: FontSize.sm,
     lineHeight: 19,
   },
+  monthNav: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  monthButton: {
+    minWidth: 84,
+    flexShrink: 0,
+  },
+  monthLabel: {
+    flex: 1,
+    color: Colors.light.textPrimary,
+    fontSize: FontSize.md,
+    lineHeight: 22,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  weekdayRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  weekdayLabel: {
+    width: '13.2857%',
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.xs,
+    lineHeight: 16,
+    fontWeight: '700',
+    textAlign: 'center',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
+  },
+  calendarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: Spacing.sm,
+  },
+  calendarBlank: {
+    width: '13.2857%',
+    minHeight: 42,
+  },
+  calendarDay: {
+    width: '13.2857%',
+    minHeight: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radius.md,
+    backgroundColor: Colors.light.card,
+  },
+  calendarDaySelected: {
+    backgroundColor: Colors.light.primary,
+  },
+  calendarDayToday: {
+    borderWidth: 1,
+    borderColor: Colors.light.primary,
+    backgroundColor: Colors.light.softBlue,
+  },
+  calendarDayPressed: {
+    backgroundColor: Colors.light.softYellow,
+  },
+  calendarDayText: {
+    color: Colors.light.textPrimary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+    fontWeight: '600',
+  },
+  calendarDayTextSelected: {
+    color: Colors.light.background,
+  },
+  datePickerFooter: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  statCard: {
+    flexGrow: 1,
+    flexBasis: 96,
+    gap: Spacing.xs,
+    padding: Spacing.md,
+    backgroundColor: Colors.light.softBlue,
+    borderRadius: Radius.lg,
+  },
+  statLabel: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.xs,
+    lineHeight: 16,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
+  },
+  statValue: {
+    color: Colors.light.textPrimary,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '700',
+  },
+  statHint: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.xs,
+    lineHeight: 16,
+  },
   section: {
     gap: Spacing.md,
+  },
+  summaryCard: {
+    gap: Spacing.lg,
+  },
+  patternHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+  },
+  patternCopy: {
+    flex: 1,
+    gap: Spacing.xs,
+  },
+  patternLabel: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+    fontWeight: '700',
+  },
+  patternTitle: {
+    color: Colors.light.textPrimary,
+    fontSize: FontSize.lg,
+    lineHeight: 24,
+    fontWeight: '700',
+  },
+  patternMetric: {
+    minWidth: 88,
+    alignItems: 'flex-end',
+    gap: Spacing.xs,
+  },
+  patternMetricValue: {
+    color: Colors.light.textPrimary,
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: '700',
+  },
+  patternMetricHint: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.xs,
+    lineHeight: 16,
+  },
+  breakdownList: {
+    gap: Spacing.md,
+  },
+  breakdownRow: {
+    gap: Spacing.xs,
+  },
+  breakdownTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+  },
+  breakdownLabel: {
+    color: Colors.light.textPrimary,
+    fontSize: FontSize.md,
+    lineHeight: 22,
+    fontWeight: '600',
+  },
+  breakdownAmount: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+    fontWeight: '600',
+  },
+  breakdownTrack: {
+    height: 10,
+    overflow: 'hidden',
+    backgroundColor: Colors.light.border,
+    borderRadius: Radius.pill,
+  },
+  breakdownFill: {
+    height: '100%',
+    backgroundColor: Colors.light.primary,
+    borderRadius: Radius.pill,
   },
   formCard: {
     gap: Spacing.lg,
@@ -457,8 +1154,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: Spacing.md,
   },
+  syncCard: {
+    gap: Spacing.md,
+  },
+  syncCopy: {
+    gap: Spacing.xs,
+  },
   expenseList: {
     gap: Spacing.sm,
+  },
+  recentExpenseCard: {
+    gap: Spacing.md,
   },
   expenseCard: {
     gap: Spacing.md,
@@ -505,4 +1211,9 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexBasis: 130,
   },
-});
+  helperText: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+  },
+}) as Record<string, any>;
