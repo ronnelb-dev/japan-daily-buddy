@@ -164,7 +164,7 @@ const TOOL_SECTIONS: ToolSection[] = [
   },
   {
     id: 'safety-settings',
-    title: 'Safety / Settings',
+    title: 'Safety & Settings',
     description: 'Account, privacy, and app controls that keep the app safe and easy to manage.',
     items: [
       {

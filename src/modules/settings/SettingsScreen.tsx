@@ -1537,7 +1537,7 @@ export function SettingsScreen() {
           </SettingsSection>
 
           <SettingsSection
-            title="Language and guidance"
+            title="App Preferences"
             description="Choose how the app speaks to you and how much step-by-step help to show."
           >
             <AppCard style={styles.settingsCard}>
@@ -1564,7 +1564,7 @@ export function SettingsScreen() {
                 <View style={styles.switchCopy}>
                   <Text style={styles.cardTitle}>Beginner mode</Text>
                   <Text style={styles.helperText}>
-                    Save your preference for simpler explanations in future modules.
+                    Use calmer wording, gentler defaults, and shorter explanations in the helper screens.
                   </Text>
                 </View>
                 <Switch
@@ -2695,7 +2695,7 @@ export function SettingsScreen() {
           </SettingsSection>
 
           <SettingsSection
-            title="Reminders and notifications"
+            title="Notifications"
             description="Optional local notifications for daily-life reminders on this device."
           >
             {reminderStatus ? (
@@ -2790,7 +2790,7 @@ export function SettingsScreen() {
           </SettingsSection>
 
           <SettingsSection
-            title="Data export & deletion"
+            title="Privacy & Data"
             description="Export what is stored locally or remove device and cloud data in smaller, safer pieces."
           >
             {privacyActionBanner ? (

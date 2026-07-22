@@ -16,6 +16,7 @@ import { MOCK_DASHBOARD_DATA } from '@/data/mockDashboard';
 import { MOCK_MOVE_IN_TASKS } from '@/data/mockMoveInTasks';
 import { useExpenses } from '@/hooks/useExpenses';
 import { useStoredState } from '@/hooks/useStoredState';
+import { useUserProfile } from '@/hooks/useUserProfile';
 import {
   formatYen,
   getMonthlyExpenseTotal,
@@ -36,7 +37,6 @@ import {
   normalizeReminderSettings,
   type ReminderSettings,
 } from '@/types/reminders';
-import type { UserProfile } from '@/types/user';
 import { normalizeStringArray } from '@/utils/storageNormalizers';
 
 function getGreeting() {
@@ -116,75 +116,11 @@ const DASHBOARD_TOOL_ROUTES: Record<string, Href> = {
 
 const DEFAULT_REMINDER_SETTINGS = createDefaultReminderSettings();
 
-function DashboardStat({
-  label,
-  value,
-  hint,
-  accent,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  accent?: string;
-}) {
-  return (
-    <View style={styles.statCard}>
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={[styles.statValue, accent ? { color: accent } : null]}>{value}</Text>
-      {hint ? <Text style={styles.statHint}>{hint}</Text> : null}
-    </View>
-  );
-}
-
-function DashboardShortcut({
-  title,
-  description,
-  icon,
-  onPress,
-  badge,
-  disabled,
-}: {
-  title: string;
-  description: string;
-  icon: DashboardIcon;
-  onPress?: () => void;
-  badge: string;
-  disabled?: boolean;
-}) {
-  return (
-    <AppCard style={styles.shortcutCard}>
-      <View style={styles.shortcutTopRow}>
-        <View style={styles.shortcutIcon}>
-          <DashboardSymbol icon={icon} />
-        </View>
-        <View style={styles.shortcutBadge}>
-          <Text style={styles.shortcutBadgeText}>{badge}</Text>
-        </View>
-      </View>
-      <View style={styles.shortcutCopy}>
-        <Text style={styles.shortcutTitle}>{title}</Text>
-        <Text style={styles.shortcutDescription}>{description}</Text>
-      </View>
-      <AppButton
-        variant="outline"
-        fullWidth
-        disabled={disabled}
-        onPress={onPress}
-        accessibilityHint={disabled ? `${title} is coming soon` : `Open ${title}`}>
-        {disabled ? 'Coming soon' : 'Open'}
-      </AppButton>
-    </AppCard>
-  );
-}
-
 export function DashboardScreen() {
   const data = MOCK_DASHBOARD_DATA;
   const router = useRouter();
 
-  const { value: storedProfile, reload: reloadProfile } = useStoredState<UserProfile | null>(
-    STORAGE_KEYS.USER_PROFILE,
-    null,
-  );
+  const { value: storedProfile, reload: reloadProfile } = useUserProfile();
   const { value: completedMoveInIds, reload: reloadMoveInProgress } = useStoredState<string[]>(
     STORAGE_KEYS.MOVE_IN_CHECKLIST,
     [],
@@ -234,6 +170,7 @@ export function DashboardScreen() {
     reminderSettings.moveInRemindersEnabled ||
     reminderSettings.emergencyBagReminderEnabled ||
     reminderSettings.weeklyExpenseReviewEnabled;
+  const beginnerMode = storedProfile?.beginnerMode ?? true;
 
   useFocusEffect(
     useCallback(() => {
@@ -260,8 +197,12 @@ export function DashboardScreen() {
   const reminderStatusDescription = reminderSettingsError
     ? 'We could not load your reminder settings right now.'
     : areRemindersEnabled
-      ? 'Gentle nudges stay on this device and help you keep the day calm.'
-      : 'Turn them on when you want simple nudges for trash, expenses, or move-in tasks.';
+      ? beginnerMode
+        ? 'Gentle nudges stay on this device and keep the day simple.'
+        : 'Gentle nudges stay on this device and help you keep the day calm.'
+      : beginnerMode
+        ? 'Turn them on when you want simple help for trash, expenses, or move-in tasks.'
+        : 'Turn them on when you want simple nudges for trash, expenses, or move-in tasks.';
 
   return (
     <ScreenContainer contentContainerStyle={styles.screenContent}>
@@ -271,7 +212,11 @@ export function DashboardScreen() {
             <Text accessibilityRole="header" style={styles.heroGreeting}>
               {getGreeting()}, {userName}
             </Text>
-            <Text style={styles.heroSubtitle}>Your quick guide for daily life in Japan.</Text>
+            <Text style={styles.heroSubtitle}>
+              {beginnerMode
+                ? 'A calm, simple guide for daily life in Japan.'
+                : 'Your quick guide for daily life in Japan.'}
+            </Text>
           </View>
           <View style={styles.heroDatePill}>
             <DashboardSymbol icon={icons.calendar} color={Colors.light.primary} size={18} />
@@ -362,61 +307,6 @@ export function DashboardScreen() {
         ) : null}
       </AppCard>
 
-      <View style={styles.actionGrid}>
-        <DashboardShortcut
-          title="Emergency help"
-          description="Keep Japan emergency numbers easy to reach."
-          icon={icons.emergency}
-          badge="Always ready"
-          onPress={() => router.push('/emergency')}
-        />
-        <DashboardShortcut
-          title="Add expense"
-          description="Record today’s spending before it slips away."
-          icon={icons.expense}
-          badge="Quick entry"
-          onPress={() => router.push('/expenses')}
-        />
-        <DashboardShortcut
-          title="Move-in checklist"
-          description="Track setup tasks for your home in Japan."
-          icon={icons.checklist}
-          badge="Progress"
-          onPress={() => router.push('/move-in')}
-        />
-        <DashboardShortcut
-          title="Saved address"
-          description="Open your formatted address for forms and deliveries."
-          icon={icons.address}
-          badge={data.savedAddress ? 'Saved' : 'Not set'}
-          disabled={!data.savedAddress}
-          onPress={data.savedAddress ? undefined : undefined}
-        />
-      </View>
-
-      <View style={styles.section}>
-        <SectionHeader title="Status at a glance" description="Short updates you can scan in a few seconds." />
-        <View style={styles.statsGrid}>
-          <DashboardStat
-            label="This week"
-            value={formatYen(weeklyExpenseTotal)}
-            hint={expensesError ? 'Expense data needs a refresh' : 'Spending so far'}
-            accent={Colors.light.success}
-          />
-          <DashboardStat
-            label="This month"
-            value={formatYen(monthlyExpenseTotal)}
-            hint={topExpenseCategory?.label ?? 'No category yet'}
-          />
-          <DashboardStat
-            label="Move-in"
-            value={`${Math.round(moveInProgress * 100)}%`}
-            hint={`${moveInCompletedCount} of ${MOCK_MOVE_IN_TASKS.length} tasks complete`}
-            accent={Colors.light.primary}
-          />
-        </View>
-      </View>
-
       <AppCard style={styles.reminderStatusCard}>
         <View style={styles.cardHeading}>
           <View style={[styles.iconTile, styles.reminderIcon]}>
@@ -439,8 +329,12 @@ export function DashboardScreen() {
 
       <View style={styles.section}>
         <SectionHeader
-          title="Daily details"
-          description="Practical context that helps keep the day low-stress."
+          title="Today summary"
+          description={
+            beginnerMode
+              ? 'Short, calm updates for today.'
+              : 'A few useful updates for keeping the day on track.'
+          }
         />
 
         <View style={styles.detailsStack}>
@@ -449,9 +343,11 @@ export function DashboardScreen() {
               <View style={[styles.iconTile, styles.expenseIcon]}>
                 <DashboardSymbol icon={icons.expense} color={Colors.light.success} />
               </View>
-              <View style={styles.cardHeadingCopy}>
-                <Text style={styles.cardEyebrow}>Expense summary</Text>
-                <Text style={styles.cardTitle}>Track spending in yen</Text>
+            <View style={styles.cardHeadingCopy}>
+              <Text style={styles.cardEyebrow}>Expense summary</Text>
+                <Text style={styles.cardTitle}>
+                  {beginnerMode ? 'Quick yen spending' : 'Track spending in yen'}
+                </Text>
               </View>
             </View>
 
@@ -481,18 +377,22 @@ export function DashboardScreen() {
                     <Text style={styles.expenseStatLabel}>This week</Text>
                     <Text style={styles.expenseStatValue}>{formatYen(weeklyExpenseTotal)}</Text>
                   </View>
-                  <View style={styles.expenseStat}>
-                    <Text style={styles.expenseStatLabel}>This month</Text>
-                    <Text style={styles.expenseStatValue}>{formatYen(monthlyExpenseTotal)}</Text>
-                  </View>
+                  {!beginnerMode ? (
+                    <View style={styles.expenseStat}>
+                      <Text style={styles.expenseStatLabel}>This month</Text>
+                      <Text style={styles.expenseStatValue}>{formatYen(monthlyExpenseTotal)}</Text>
+                    </View>
+                  ) : null}
                 </View>
                 <View style={styles.detailCopyStack}>
                   <Text style={styles.cardDescription}>
                     Top category: {topExpenseCategory?.label ?? 'No category yet'}
                   </Text>
-                  <Text style={styles.cardDescription}>
-                    {isLoadingExpenses ? 'Loading expenses…' : expenseCountLabel}
-                  </Text>
+                  {!beginnerMode ? (
+                    <Text style={styles.cardDescription}>
+                      {isLoadingExpenses ? 'Loading expenses…' : expenseCountLabel}
+                    </Text>
+                  ) : null}
                 </View>
                 <AppButton
                   variant="outline"
@@ -509,9 +409,11 @@ export function DashboardScreen() {
               <View style={[styles.iconTile, styles.checklistIcon]}>
                 <DashboardSymbol icon={icons.checklist} color={Colors.light.primary} />
               </View>
-              <View style={styles.cardHeadingCopy}>
-                <Text style={styles.cardEyebrow}>Move-in checklist</Text>
-                <Text style={styles.cardTitle}>Stay on top of setup tasks</Text>
+            <View style={styles.cardHeadingCopy}>
+              <Text style={styles.cardEyebrow}>Move-in checklist</Text>
+                <Text style={styles.cardTitle}>
+                  {beginnerMode ? 'Setup tasks at a glance' : 'Stay on top of setup tasks'}
+                </Text>
               </View>
             </View>
             <Text style={styles.cardDescription}>
@@ -562,7 +464,11 @@ export function DashboardScreen() {
       <View style={styles.section}>
         <SectionHeader
           title="Quick helpers"
-          description="Fast access when you need language or label help."
+          description={
+            beginnerMode
+              ? 'Fast access to the most useful helpers.'
+              : 'Fast access when you need language or label help.'
+          }
         />
         <View style={styles.toolGrid}>
           {data.commonTools.map((tool) => {
@@ -670,64 +576,6 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   section: {
-    gap: Spacing.md,
-  },
-  actionGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.md,
-  },
-  shortcutCard: {
-    flexGrow: 1,
-    flexBasis: 155,
-    gap: Spacing.md,
-    justifyContent: 'space-between',
-  },
-  shortcutTopRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: Spacing.sm,
-  },
-  shortcutIcon: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.softRed,
-    borderRadius: Radius.md,
-  },
-  shortcutBadge: {
-    minHeight: 28,
-    paddingHorizontal: Spacing.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.light.softYellow,
-    borderRadius: Radius.pill,
-  },
-  shortcutBadgeText: {
-    color: Colors.light.textPrimary,
-    fontSize: FontSize.xs,
-    lineHeight: 16,
-    fontWeight: '700',
-  },
-  shortcutCopy: {
-    gap: Spacing.xs,
-  },
-  shortcutTitle: {
-    color: Colors.light.textPrimary,
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '700',
-  },
-  shortcutDescription: {
-    color: Colors.light.textSecondary,
-    fontSize: FontSize.sm,
-    lineHeight: 19,
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: Spacing.md,
   },
   statCard: {

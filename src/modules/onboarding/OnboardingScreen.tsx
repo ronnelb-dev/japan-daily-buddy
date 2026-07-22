@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { AppButton } from '@/components/ui/AppButton';
@@ -24,12 +24,32 @@ const LANGUAGE_OPTIONS: Array<{
   { value: 'taglish', label: 'Taglish', description: 'Friendly English and Filipino mix' },
 ];
 
-function StepPill({ step, total }: { step: number; total: number }) {
+function StepProgress({ step, total }: { step: number; total: number }) {
   return (
-    <View style={styles.stepPill}>
-      <Text style={styles.stepPillText}>
-        Step {step} of {total}
-      </Text>
+    <View style={styles.progressBlock} accessibilityLabel={`Step ${step} of ${total}`}>
+      <View style={styles.progressLabels}>
+        <Text style={styles.progressEyebrow}>Getting started</Text>
+        <Text style={styles.progressCount}>{step} of {total}</Text>
+      </View>
+      <View style={styles.progressRail}>
+        {Array.from({ length: total }, (_, index) => (
+          <View key={index} style={[styles.progressSegment, index < step && styles.progressSegmentActive]} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function FeatureRow({ icon, title, description }: { icon: string; title: string; description: string }) {
+  return (
+    <View style={styles.featureRow}>
+      <View style={styles.featureIcon}>
+        <Text style={styles.featureIconText}>{icon}</Text>
+      </View>
+      <View style={styles.featureCopy}>
+        <Text style={styles.featureTitle}>{title}</Text>
+        <Text style={styles.featureDescription}>{description}</Text>
+      </View>
     </View>
   );
 }
@@ -46,13 +66,23 @@ function ChoiceCard({
   onPress: () => void;
 }) {
   return (
-    <AppCard style={[styles.choiceCard, selected && styles.choiceCardSelected]}>
-      <Text style={styles.choiceTitle}>{title}</Text>
-      <Text style={styles.choiceDescription}>{description}</Text>
-      <AppButton variant={selected ? 'primary' : 'outline'} fullWidth onPress={onPress}>
-        {selected ? 'Selected' : 'Choose'}
-      </AppButton>
-    </AppCard>
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.choiceCard,
+        selected && styles.choiceCardSelected,
+        pressed && styles.choiceCardPressed,
+      ]}>
+      <View style={styles.choiceCopy}>
+        <Text style={styles.choiceTitle}>{title}</Text>
+        <Text style={styles.choiceDescription}>{description}</Text>
+      </View>
+      <View style={[styles.choiceMark, selected && styles.choiceMarkSelected]}>
+        {selected ? <Text style={styles.choiceMarkText}>✓</Text> : null}
+      </View>
+    </Pressable>
   );
 }
 
@@ -116,87 +146,78 @@ export function OnboardingScreen() {
     }
   };
 
-  const content = (() => {
+  const stepContent = (() => {
     switch (step) {
       case 0:
         return (
           <AppCard style={styles.heroCard}>
-            <Text style={styles.heroTitle}>A friendly daily-life helper for Japan</Text>
+            <Text style={styles.heroTitle}>Everyday life in Japan, one small step at a time.</Text>
             <Text style={styles.bodyText}>
-              Japan Daily Buddy helps foreigners handle everyday life with simple, local-first
-              tools for trash, phrases, expenses, documents, groceries, and more.
+              Friendly, practical help for the things you need today — without making the app feel
+              like another task to manage.
             </Text>
-            <InfoBanner
-              variant="info"
-              title="Built for calm first steps"
-              description="You can explore at your own pace and come back later from Settings."
-            />
+            <View style={styles.featureList}>
+              <FeatureRow icon="🗑" title="Daily life" description="Trash, expenses, moving in, and safety." />
+              <FeatureRow icon="あ" title="Japanese help" description="Simple phrases, forms, and labels." />
+              <FeatureRow icon="📷" title="Scan help" description="Scan documents and labels." />
+            </View>
           </AppCard>
         );
       case 1:
         return (
           <AppCard style={styles.heroCard}>
-            <Text style={styles.cardTitle}>Daily life tools</Text>
+            <Text style={styles.stepKicker}>Daily life</Text>
+            <Text style={styles.stepTitle}>Settle in with less guesswork.</Text>
             <Text style={styles.bodyText}>
-              The app helps with expenses, trash reminders, train pass helper, move-in checklist,
-              and the emergency guide.
+              Keep the practical parts of living in Japan close by, especially during your first
+              weeks.
             </Text>
-            <View style={styles.bulletList}>
-              {['Expenses', 'Trash reminders', 'Train pass helper', 'Move-in checklist', 'Emergency guide'].map(
-                (item) => (
-                  <Text key={item} style={styles.bulletText}>
-                    • {item}
-                  </Text>
-                ),
-              )}
+            <View style={styles.featureList}>
+              <FeatureRow icon="🗑" title="Trash reminders" description="See sample collection guidance for your ward." />
+              <FeatureRow icon="¥" title="Expenses" description="Keep a simple view of your spending." />
+              <FeatureRow icon="✓" title="Move-in and safety" description="Follow setup steps and find emergency numbers." />
             </View>
           </AppCard>
         );
       case 2:
         return (
           <AppCard style={styles.heroCard}>
-            <Text style={styles.cardTitle}>Japanese help</Text>
+            <Text style={styles.stepKicker}>Japanese help</Text>
+            <Text style={styles.stepTitle}>Find the right words when you need them.</Text>
             <Text style={styles.bodyText}>
-              Use quick help for clinic visits, conversation, work phrases, document summaries,
-              and grocery labels.
+              Start with clear phrases and simple explanations for everyday situations.
             </Text>
-            <View style={styles.bulletList}>
-              {[
-                'Clinic phrases',
-                'Conversation help',
-                'Work phrases',
-                'Document help',
-                'Grocery label help',
-              ].map((item) => (
-                <Text key={item} style={styles.bulletText}>
-                  • {item}
-                </Text>
-              ))}
+            <View style={styles.featureList}>
+              <FeatureRow icon="会" title="Conversation and clinic" description="Practice useful phrases with confidence." />
+              <FeatureRow icon="文" title="Documents and labels" description="Understand common Japanese text with mock help." />
+              <FeatureRow icon="働" title="Work phrases" description="Prepare for simple part-time work situations." />
             </View>
           </AppCard>
         );
       case 3:
         return (
           <AppCard style={styles.heroCard}>
-            <Text style={styles.cardTitle}>Privacy first</Text>
+            <Text style={styles.stepKicker}>Privacy first</Text>
+            <Text style={styles.stepTitle}>You stay in control of your information.</Text>
             <Text style={styles.bodyText}>
-              Guest mode works without login. Local data stays on your device by default. Gemini AI
-              only sends data online after you confirm. Cloud backup is optional.
+              You can use the app without an account. Your local data stays on this device unless
+              you choose a backup option.
             </Text>
-            <InfoBanner
-              variant="warning"
-              title="Local-first by default"
-              description="You can use the app without signing in, then decide later if you want cloud backup."
-            />
+            <View style={styles.featureList}>
+              <FeatureRow icon="🔒" title="Guest mode" description="No sign-in is required to get started." />
+              <FeatureRow icon="📱" title="Local by default" description="Your profile and saved items stay on-device." />
+              <FeatureRow icon="☁" title="Optional backup" description="Cloud and Gemini features ask for your choice first." />
+            </View>
+            <InfoBanner variant="warning" title="Your choice, your pace" description="Privacy controls are always available in Settings." />
           </AppCard>
         );
       case 4:
         return (
           <AppCard style={styles.heroCard}>
-            <Text style={styles.cardTitle}>Get started</Text>
+            <Text style={styles.stepKicker}>Your preferences</Text>
+            <Text style={styles.stepTitle}>Make the guide feel like yours.</Text>
             <Text style={styles.bodyText}>
-              Choose your preferred language and beginner mode. You can set your city or ward
-              later in Settings.
+              Choose how you want guidance to feel. You can change these settings later.
             </Text>
             <View style={styles.optionRow}>
               {LANGUAGE_OPTIONS.map((option) => (
@@ -211,26 +232,26 @@ export function OnboardingScreen() {
               ))}
             </View>
 
-            <AppCard style={styles.toggledCard}>
-              <Text style={styles.cardTitle}>Beginner mode</Text>
+            <View style={styles.preferenceBlock}>
+              <Text style={styles.preferenceTitle}>Beginner mode</Text>
               <Text style={styles.bodyText}>
-                Turn this on if you want gentler explanations and step-by-step guidance.
+                Use calmer language, simpler defaults, and shorter explanations across the app.
               </Text>
               <View style={styles.toggleRow}>
                 <AppButton
                   variant={beginnerMode ? 'primary' : 'outline'}
-                  fullWidth
+                  style={[styles.toggleButton, !beginnerMode && styles.toggleButtonInactive]}
                   onPress={() => setBeginnerMode(true)}>
                   On
                 </AppButton>
                 <AppButton
                   variant={!beginnerMode ? 'primary' : 'outline'}
-                  fullWidth
+                  style={[styles.toggleButton, beginnerMode && styles.toggleButtonInactive]}
                   onPress={() => setBeginnerMode(false)}>
                   Off
                 </AppButton>
               </View>
-            </AppCard>
+            </View>
           </AppCard>
         );
     }
@@ -238,29 +259,25 @@ export function OnboardingScreen() {
 
   return (
     <ScreenContainer contentContainerStyle={styles.screenContent}>
-      <View style={styles.headerRow}>
+      <View style={styles.headerBlock}>
+        <Text style={styles.brandLabel}>JAPAN DAILY BUDDY</Text>
         <SectionHeader
           title={
             step === 0
-              ? 'Welcome to Japan Daily Buddy'
+              ? 'Welcome — let’s make Japan feel easier.'
               : step === 1
-                ? 'Daily Life Tools'
+                ? 'Your everyday toolkit'
                 : step === 2
-                  ? 'Japanese Help'
+                  ? 'A little language confidence'
                   : step === 3
-                    ? 'Privacy First'
-                    : 'Get Started'
-          }
-          description={
-            step === 0
-              ? 'A friendly daily-life helper for foreigners living in or moving to Japan.'
-              : undefined
+                    ? 'Simple, respectful privacy'
+                    : 'A few choices to begin'
           }
         />
-        <StepPill step={step + 1} total={totalSteps} />
+        <StepProgress step={step + 1} total={totalSteps} />
       </View>
 
-      {content}
+      {stepContent}
 
       <View style={styles.footer}>
         <AppButton variant="outline" fullWidth loading={isSaving || isSavingFlag} onPress={() => void handleSkip()}>
@@ -268,18 +285,23 @@ export function OnboardingScreen() {
         </AppButton>
         <View style={styles.footerRow}>
           <AppButton
-            variant="secondary"
-            fullWidth
+            variant="outline"
             disabled={step === 0}
+            style={styles.footerButton}
             onPress={() => setStep((current) => (current > 0 ? (current - 1) as OnboardingStep : current))}>
             Back
           </AppButton>
           {!isLastStep ? (
-            <AppButton fullWidth onPress={() => setStep((current) => (current + 1) as OnboardingStep)}>
+            <AppButton
+              style={styles.footerButton}
+              onPress={() => setStep((current) => (current + 1) as OnboardingStep)}>
               Next
             </AppButton>
           ) : (
-            <AppButton fullWidth loading={isSaving || isSavingFlag} onPress={() => void persistAndFinish()}>
+            <AppButton
+              style={styles.footerButton}
+              loading={isSaving || isSavingFlag}
+              onPress={() => void persistAndFinish()}>
               Get started
             </AppButton>
           )}
@@ -293,25 +315,89 @@ const styles = StyleSheet.create({
   screenContent: {
     gap: Spacing.xl,
   },
-  headerRow: {
+  headerBlock: {
+    gap: Spacing.md,
+  },
+  brandLabel: {
+    color: Colors.light.primary,
+    fontSize: FontSize.xs,
+    lineHeight: 16,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+  },
+  progressBlock: {
     gap: Spacing.sm,
   },
-  stepPill: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.light.softBlue,
+  progressLabels: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
-  stepPillText: {
+  progressEyebrow: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+    fontWeight: '600',
+  },
+  progressCount: {
     color: Colors.light.textSecondary,
     fontSize: FontSize.xs,
+    lineHeight: 16,
     fontWeight: '700',
     textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    letterSpacing: 0.5,
+  },
+  progressRail: {
+    flexDirection: 'row',
+    gap: Spacing.xs,
+  },
+  progressSegment: {
+    flex: 1,
+    height: 6,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.light.border,
+  },
+  progressSegmentActive: {
+    backgroundColor: Colors.light.primary,
   },
   heroCard: {
+    gap: Spacing.lg,
+  },
+  welcomeVisual: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: Spacing.md,
+  },
+  welcomeIcon: {
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radius.lg,
+    backgroundColor: Colors.light.softYellow,
+  },
+  welcomeIconText: {
+    fontSize: 28,
+  },
+  welcomeEyebrow: {
+    color: Colors.light.primary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+    fontWeight: '700',
+  },
+  stepKicker: {
+    color: Colors.light.primary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  stepTitle: {
+    color: Colors.light.textPrimary,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '700',
   },
   heroTitle: {
     color: Colors.light.textPrimary,
@@ -330,13 +416,44 @@ const styles = StyleSheet.create({
     fontSize: FontSize.md,
     lineHeight: 22,
   },
-  bulletList: {
+  featureList: {
+    gap: Spacing.sm,
+  },
+  featureRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    padding: Spacing.md,
+    backgroundColor: Colors.light.softBlue,
+    borderRadius: Radius.lg,
+  },
+  featureIcon: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radius.md,
+    backgroundColor: Colors.light.card,
+  },
+  featureIconText: {
+    color: Colors.light.primary,
+    fontSize: FontSize.lg,
+    fontWeight: '700',
+  },
+  featureCopy: {
+    flex: 1,
     gap: Spacing.xs,
   },
-  bulletText: {
+  featureTitle: {
     color: Colors.light.textPrimary,
     fontSize: FontSize.md,
-    lineHeight: 22,
+    lineHeight: 21,
+    fontWeight: '700',
+  },
+  featureDescription: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
   },
   optionRow: {
     gap: Spacing.md,
@@ -345,11 +462,26 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   choiceCard: {
-    gap: Spacing.sm,
+    minHeight: 72,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    padding: Spacing.md,
+    backgroundColor: Colors.light.card,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    borderRadius: Radius.lg,
   },
   choiceCardSelected: {
     borderColor: Colors.light.primary,
     backgroundColor: Colors.light.softRed,
+  },
+  choiceCardPressed: {
+    opacity: 0.78,
+  },
+  choiceCopy: {
+    flex: 1,
+    gap: Spacing.xs,
   },
   choiceTitle: {
     color: Colors.light.textPrimary,
@@ -362,15 +494,46 @@ const styles = StyleSheet.create({
     fontSize: FontSize.sm,
     lineHeight: 19,
   },
-  toggledCard: {
+  choiceMark: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: Colors.light.disabledText,
+    borderRadius: Radius.pill,
+  },
+  choiceMarkSelected: {
+    borderColor: Colors.light.primary,
+    backgroundColor: Colors.light.primary,
+  },
+  choiceMarkText: {
+    color: Colors.light.card,
+    fontSize: FontSize.sm,
+    fontWeight: '700',
+  },
+  preferenceBlock: {
     gap: Spacing.md,
-    padding: 0,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
+    paddingTop: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.light.border,
+  },
+  preferenceTitle: {
+    color: Colors.light.textPrimary,
+    fontSize: FontSize.lg,
+    lineHeight: 24,
+    fontWeight: '700',
   },
   toggleRow: {
     flexDirection: 'row',
-    gap: Spacing.md,
+    gap: Spacing.sm,
+  },
+  toggleButton: {
+    flex: 1,
+  },
+  toggleButtonInactive: {
+    backgroundColor: '#F3F4F6',
+    borderColor: '#E5E7EB',
   },
   footer: {
     gap: Spacing.md,
@@ -378,5 +541,8 @@ const styles = StyleSheet.create({
   footerRow: {
     flexDirection: 'row',
     gap: Spacing.md,
+  },
+  footerButton: {
+    flex: 1,
   },
 });

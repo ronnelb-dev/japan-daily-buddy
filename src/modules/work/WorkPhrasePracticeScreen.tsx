@@ -16,6 +16,7 @@ import { useAiSettings } from '@/hooks/useAiSettings';
 import { useAiHistory } from '@/hooks/useAiHistory';
 import { useSavedPhrases } from '@/hooks/useSavedPhrases';
 import { useAiUsageLimits } from '@/hooks/useAiUsageLimits';
+import { useUserProfile } from '@/hooks/useUserProfile';
 import {
   canUseGeminiBackend,
   isGeminiNetworkAvailable,
@@ -88,6 +89,7 @@ function searchWorkPhrases(phrases: WorkPhrase[], query: string) {
 export function WorkPhrasePracticeScreen() {
   const router = useRouter();
   const { value: aiSettings } = useAiSettings();
+  const { value: userProfile } = useUserProfile();
   const { addAiHistoryItem } = useAiHistory();
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<WorkPhraseCategory | 'all'>('all');
@@ -125,6 +127,7 @@ export function WorkPhrasePracticeScreen() {
   } = useSavedPhrases();
   const { canUseTextAi, incrementTextUsage, getRemainingTextRequests } =
     useAiUsageLimits();
+  const beginnerMode = userProfile?.beginnerMode ?? true;
   const realAiEnabled = aiSettings.realAiEnabled;
   const requireConfirmationBeforeSending = aiSettings.requireConfirmationBeforeSending;
   const geminiBackendAvailable = canUseGeminiBackend();
@@ -317,11 +320,21 @@ export function WorkPhrasePracticeScreen() {
           Work Phrase Practice
         </Text>
         <Text style={styles.screenSubtitle}>
-          Practice useful Japanese for part-time jobs, shifts, customers, and coworkers.
+          {beginnerMode
+            ? 'Practice useful Japanese for part-time jobs, shifts, customers, and coworkers.'
+            : 'Practice useful Japanese for part-time jobs, shifts, customers, and coworkers.'}
         </Text>
       </View>
 
-      <InfoBanner variant="warning" title="Workplace wording note" description={DISCLAIMER} />
+      <InfoBanner
+        variant="warning"
+        title="Workplace wording note"
+        description={
+          beginnerMode
+            ? 'These are sample workplace phrases. Keep the simplest useful wording first.'
+            : DISCLAIMER
+        }
+      />
 
       {copyMessage ? <InfoBanner title="Copy helper" description={copyMessage} /> : null}
       {mockError ? <InfoBanner variant="danger" title="Mock result problem" description={mockError} /> : null}
@@ -334,7 +347,11 @@ export function WorkPhrasePracticeScreen() {
       <View style={styles.section}>
         <SectionHeader
           title="Generate with Gemini"
-          description="Mock mode stays the default. You can optionally send a work phrase request to Gemini after confirmation."
+          description={
+            beginnerMode
+              ? 'Mock mode stays the default. Use Gemini only when you want extra help.'
+              : 'Mock mode stays the default. You can optionally send a work phrase request to Gemini after confirmation.'
+          }
         />
         {realAiEnabled ? (
           <AppCard style={styles.formCard}>
@@ -439,7 +456,11 @@ export function WorkPhrasePracticeScreen() {
       <View style={styles.section}>
         <SectionHeader
           title="Practice mode"
-          description="No speech or audio yet — just reveal the help when you need it."
+          description={
+            beginnerMode
+              ? 'No speech or audio yet. Reveal the help when you need it.'
+              : 'No speech or audio yet — just reveal the help when you need it.'
+          }
         />
         {activePracticePhrase ? (
           <AppCard style={styles.practiceCard}>
@@ -523,7 +544,9 @@ export function WorkPhrasePracticeScreen() {
           description={
             analysisSource === 'gemini'
               ? 'This came from Gemini after confirmation.'
-              : 'Filter by workplace situation or job type.'
+              : beginnerMode
+                ? 'Keep the default filters simple, or narrow things down when you want.'
+                : 'Filter by workplace situation or job type.'
           }
         />
         {analysisSource === 'gemini' && geminiResult ? (
@@ -619,7 +642,11 @@ export function WorkPhrasePracticeScreen() {
       <View style={styles.section}>
         <SectionHeader
           title="Phrase cards"
-          description={`${filteredPhrases.length} work phrase${filteredPhrases.length === 1 ? '' : 's'} shown`}
+          description={
+            beginnerMode
+              ? `${filteredPhrases.length} useful phrase${filteredPhrases.length === 1 ? '' : 's'}`
+              : `${filteredPhrases.length} work phrase${filteredPhrases.length === 1 ? '' : 's'} shown`
+          }
         />
         {filteredPhrases.length === 0 ? (
           <EmptyState

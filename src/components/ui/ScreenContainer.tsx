@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   padded: {
-    paddingHorizontal: Spacing.lg,
+    paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.lg,
   },
   staticContent: {

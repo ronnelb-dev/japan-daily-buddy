@@ -16,6 +16,7 @@ import { useAiSettings } from '@/hooks/useAiSettings';
 import { useAiHistory } from '@/hooks/useAiHistory';
 import { useSavedPhrases } from '@/hooks/useSavedPhrases';
 import { useAiUsageLimits } from '@/hooks/useAiUsageLimits';
+import { useUserProfile } from '@/hooks/useUserProfile';
 import type { ClinicPhrase, ClinicPhraseCategory } from '@/modules/clinic/clinic.types';
 import {
   canUseGeminiBackend,
@@ -52,6 +53,7 @@ const CATEGORY_ORDER: ClinicPhraseCategory[] = [
 export function ClinicScreen() {
   const router = useRouter();
   const { value: aiSettings } = useAiSettings();
+  const { value: userProfile } = useUserProfile();
   const { addAiHistoryItem } = useAiHistory();
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<ClinicPhraseCategory | 'all'>('all');
@@ -85,6 +87,7 @@ export function ClinicScreen() {
   } = useSavedPhrases();
   const { canUseTextAi, incrementTextUsage, getRemainingTextRequests } =
     useAiUsageLimits();
+  const beginnerMode = userProfile?.beginnerMode ?? true;
   const realAiEnabled = aiSettings.realAiEnabled;
   const requireConfirmationBeforeSending = aiSettings.requireConfirmationBeforeSending;
   const geminiBackendAvailable = canUseGeminiBackend();
@@ -238,11 +241,21 @@ export function ClinicScreen() {
           Clinic Helper
         </Text>
         <Text style={styles.screenSubtitle}>
-          Quick Japanese phrases for clinic visits, with romaji and English/Taglish meaning.
+          {beginnerMode
+            ? 'Quick Japanese phrases for clinic visits.'
+            : 'Quick Japanese phrases for clinic visits, with romaji and English/Taglish meaning.'}
         </Text>
       </View>
 
-      <InfoBanner variant="warning" title="Language guide only" description={DISCLAIMER} />
+      <InfoBanner
+        variant="warning"
+        title={beginnerMode ? 'Language guide only' : 'Language guide only'}
+        description={
+          beginnerMode
+            ? 'Use these phrases for simple clinic communication. For urgent symptoms, get medical help right away.'
+            : DISCLAIMER
+        }
+      />
 
       {copyMessage ? <InfoBanner title="Copy helper" description={copyMessage} /> : null}
       {mockError ? <InfoBanner variant="danger" title="Mock result problem" description={mockError} /> : null}
@@ -262,7 +275,11 @@ export function ClinicScreen() {
       <View style={styles.section}>
         <SectionHeader
           title="Choose a situation"
-          description="Tap a common clinic situation to preview a mock phrase."
+          description={
+            beginnerMode
+              ? 'Tap a common clinic situation to preview a simple mock phrase.'
+              : 'Tap a common clinic situation to preview a mock phrase.'
+          }
         />
         <View style={styles.situationGrid}>
           {MOCK_CLINIC_PHRASES.map((phrase) => {
@@ -303,7 +320,9 @@ export function ClinicScreen() {
           description={
             analysisSource === 'gemini'
               ? 'This came from Gemini after confirmation.'
-              : 'Prepared now so real AI can replace this mock response later.'
+              : beginnerMode
+                ? 'Prepared locally and ready for a calmer AI replacement later.'
+                : 'Prepared now so real AI can replace this mock response later.'
           }
         />
         {analysisSource === 'gemini' && geminiResult ? (
@@ -379,7 +398,11 @@ export function ClinicScreen() {
       <View style={styles.section}>
         <SectionHeader
           title="Search all phrases"
-          description="Filter by symptom, medicine, insurance, appointment, or help."
+          description={
+            beginnerMode
+              ? 'Filter by symptom, medicine, insurance, appointment, or help.'
+              : 'Filter by symptom, medicine, insurance, appointment, or help.'
+          }
         />
         <AppTextInput
           label="Search phrase"

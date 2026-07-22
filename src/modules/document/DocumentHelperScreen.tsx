@@ -24,6 +24,7 @@ import { useAiSettings } from '@/hooks/useAiSettings';
 import { useAiHistory } from '@/hooks/useAiHistory';
 import { useAiUsageLimits } from '@/hooks/useAiUsageLimits';
 import { useSavedDocumentSummaries } from '@/hooks/useSavedDocumentSummaries';
+import { useUserProfile } from '@/hooks/useUserProfile';
 import type { DocumentAiResult, DocumentLanguageMode, DocumentType } from '@/modules/document/document.types';
 import {
   clearSelectedImage,
@@ -82,6 +83,7 @@ const LANGUAGE_MODE_LABELS: Record<DocumentLanguageMode, string> = {
 export function DocumentHelperScreen() {
   const router = useRouter();
   const { value: aiSettings } = useAiSettings();
+  const { value: userProfile } = useUserProfile();
   const { addAiHistoryItem } = useAiHistory();
   const {
     canUseTextAi,
@@ -112,6 +114,7 @@ export function DocumentHelperScreen() {
     error: savedSummaryError,
     saveDocumentSummary,
   } = useSavedDocumentSummaries();
+  const beginnerMode = userProfile?.beginnerMode ?? true;
   const realAiEnabled = aiSettings.realAiEnabled;
   const requireConfirmationBeforeSending = aiSettings.requireConfirmationBeforeSending;
   const geminiBackendAvailable = canUseGeminiBackend();
@@ -486,12 +489,20 @@ export function DocumentHelperScreen() {
           Document Helper
         </Text>
         <Text style={styles.screenSubtitle}>
-          Paste Japanese document text and get a simple mock summary by default. Gemini AI is
-          optional and only works after you enable it in Settings and confirm each send.
+          {beginnerMode
+            ? 'Paste Japanese document text and get a simple mock summary.'
+            : 'Paste Japanese document text and get a simple mock summary by default. Gemini AI is optional and only works after you enable it in Settings and confirm each send.'}
         </Text>
       </View>
 
-      <InfoBanner title="Private mock MVP" description={PRIVACY_MESSAGE} />
+      <InfoBanner
+        title={beginnerMode ? 'Private mock MVP' : 'Private mock MVP'}
+        description={
+          beginnerMode
+            ? 'Mock mode stays on your device. You can add online AI later if you want.'
+            : PRIVACY_MESSAGE
+        }
+      />
 
       {mockError ? <InfoBanner variant="danger" title="Document helper problem" description={mockError} /> : null}
 
@@ -511,8 +522,12 @@ export function DocumentHelperScreen() {
           title="Real AI available"
           description={
             requireConfirmationBeforeSending
-              ? 'Mock mode is still the default. You can use Gemini for pasted text or selected images after confirming each send.'
-              : 'Mock mode is still the default. Gemini can analyze pasted text or selected images without a confirmation prompt in your current settings.'
+              ? beginnerMode
+                ? 'Mock mode is still the default. Use Gemini only when you want extra help.'
+                : 'Mock mode is still the default. You can use Gemini for pasted text or selected images after confirming each send.'
+              : beginnerMode
+                ? 'Mock mode is still the default. Use Gemini only when you want extra help.'
+                : 'Mock mode is still the default. Gemini can analyze pasted text or selected images without a confirmation prompt in your current settings.'
           }
         />
       ) : null}
@@ -521,11 +536,19 @@ export function DocumentHelperScreen() {
         <>
           <InfoBanner
             title="Text will be sent online"
-            description="Gemini AI can analyze pasted text or selected images after confirmation."
+            description={
+              beginnerMode
+                ? 'Gemini can analyze pasted text or selected images after confirmation.'
+                : 'Gemini AI can analyze pasted text or selected images after confirmation.'
+            }
           />
           <InfoBanner
             title="Mock OCR stays local"
-            description="Document photos are still handled locally in mock OCR mode."
+            description={
+              beginnerMode
+                ? 'Document photos stay on your device in mock OCR mode.'
+                : 'Document photos are still handled locally in mock OCR mode.'
+            }
           />
         </>
       ) : null}
@@ -549,7 +572,11 @@ export function DocumentHelperScreen() {
       <View style={styles.section}>
         <SectionHeader
           title="Paste document text"
-          description="Use this for city hall notices, apartment letters, bills, clinic forms, work or school notices, delivery slips, bank or insurance notices, and more."
+          description={
+            beginnerMode
+              ? 'Use this for simple notices, bills, forms, and delivery slips.'
+              : 'Use this for city hall notices, apartment letters, bills, clinic forms, work or school notices, delivery slips, bank or insurance notices, and more.'
+          }
         />
         <AppCard style={styles.formCard}>
           <AppTextInput

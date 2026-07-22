@@ -18,6 +18,7 @@ import { useSavedPhraseSync } from '@/hooks/useSavedPhraseSync';
 import { useAiHistory } from '@/hooks/useAiHistory';
 import { useAuth } from '@/hooks/useAuth';
 import { useStoredState } from '@/hooks/useStoredState';
+import { useUserProfile } from '@/hooks/useUserProfile';
 import {
   getLastAiHistoryPreviewSyncAt,
   pullAiHistoryPreviewsFromCloud,
@@ -423,6 +424,7 @@ function getGrocerySyncStatusLabel(status: GrocerySyncStatus) {
 
 export function SavedScreen() {
   const { user } = useAuth();
+  const { value: userProfile } = useUserProfile();
   const { savedPhrases, isLoading, isSaving, error, removePhrase } = useSavedPhrases();
   const {
     savedDocumentSummaries,
@@ -486,6 +488,7 @@ export function SavedScreen() {
   );
   const savedAddress = normalizeSavedAddress(storedAddress);
   const cloudSyncSettings = normalizeCloudSyncSettings(storedCloudSyncSettings);
+  const beginnerMode = userProfile?.beginnerMode ?? true;
   const aiHistorySyncStatus: AiHistorySyncStatus = !user
     ? 'local-only'
     : !cloudSyncSettings.enabled
@@ -675,7 +678,9 @@ export function SavedScreen() {
           Saved
         </Text>
         <Text style={styles.screenSubtitle}>
-          Revisit useful Japanese phrases, document summaries, addresses, and label checks.
+          {beginnerMode
+            ? 'Revisit useful phrases, summaries, addresses, and scans.'
+            : 'Revisit useful Japanese phrases, document summaries, addresses, and label checks.'}
         </Text>
       </View>
 
@@ -685,7 +690,9 @@ export function SavedScreen() {
             <Text style={styles.cardEyebrow}>At a glance</Text>
             <Text style={styles.overviewTitle}>{overviewCount} saved items</Text>
             <Text style={styles.cardDescription}>
-              {visibleSavedTypes} saved type{visibleSavedTypes === 1 ? '' : 's'} are ready to reopen.
+              {beginnerMode
+                ? `${visibleSavedTypes} type${visibleSavedTypes === 1 ? '' : 's'} ready to reopen.`
+                : `${visibleSavedTypes} saved type${visibleSavedTypes === 1 ? '' : 's'} are ready to reopen.`}
             </Text>
           </View>
           <View style={styles.overviewActionStack}>
@@ -705,7 +712,11 @@ export function SavedScreen() {
       <AppCard style={styles.historyCard}>
         <SectionHeader
           title="Saved phrase sync"
-          description="Optional cloud backup for Clinic, Conversation, and Work phrases only."
+          description={
+            beginnerMode
+              ? 'Optional cloud backup for saved phrases.'
+              : 'Optional cloud backup for Clinic, Conversation, and Work phrases only.'
+          }
         />
         <InfoBanner
           variant={savedPhraseSyncSettings.syncSavedPhrases ? 'success' : 'info'}
@@ -720,8 +731,12 @@ export function SavedScreen() {
             !savedPhraseSyncStatus?.isSignedIn
               ? 'Sign in to enable optional cloud backup.'
               : savedPhraseSyncSettings.syncSavedPhrases
-              ? 'Saved phrases can sync to your Supabase account.'
-              : 'Saved phrases stay on this device until you enable cloud backup.'
+              ? beginnerMode
+                ? 'Saved phrases can sync to your account.'
+                : 'Saved phrases can sync to your Supabase account.'
+              : beginnerMode
+                ? 'Saved phrases stay on this device until you enable cloud backup.'
+                : 'Saved phrases stay on this device until you enable cloud backup.'
           }
         />
         <Text style={styles.helperText}>
@@ -806,7 +821,11 @@ export function SavedScreen() {
 
       <SavedSectionShell
         title="AI history"
-        description="Recent helper activity stays on this device only unless you explicitly save the full result elsewhere."
+        description={
+          beginnerMode
+            ? 'Recent helper activity stays on this device unless you back it up.'
+            : 'Recent helper activity stays on this device only unless you explicitly save the full result elsewhere.'
+        }
       >
         <AppCard style={styles.historyCard}>
           <View style={styles.cardHeader}>
@@ -821,7 +840,9 @@ export function SavedScreen() {
             </View>
           </View>
           <Text style={styles.cardDescription}>
-            AI history is stored on this device. It will sync when cloud backup is available.
+            {beginnerMode
+              ? 'AI history is stored on this device and can sync later.'
+              : 'AI history is stored on this device. It will sync when cloud backup is available.'}
           </Text>
           <Text style={styles.cardDescription}>
             {aiHistorySyncStatus === 'local-only'
@@ -849,7 +870,11 @@ export function SavedScreen() {
           </AppButton>
           <SectionHeader
             title="Recent AI/helper activity"
-            description="Review recent local results, filter by module, or clear the full log."
+            description={
+              beginnerMode
+                ? 'Review recent local results or clear the log.'
+                : 'Review recent local results, filter by module, or clear the full log.'
+            }
           />
           <View style={styles.historyFilterRow}>
             <SavedSearchChip
@@ -893,7 +918,7 @@ export function SavedScreen() {
               {filteredAiHistory.map((item) => (
                 <AppCard key={item.id} style={styles.historyItemCard}>
                   <View style={styles.historyHeaderRow}>
-                    <Text style={styles.cardTitle}>{item.title}</Text>
+                  <Text style={styles.cardTitle}>{item.title}</Text>
                     <View style={styles.badge}>
                       <Text style={styles.badgeText}>{HISTORY_SOURCE_LABELS[item.resultSource]}</Text>
                     </View>
@@ -901,11 +926,15 @@ export function SavedScreen() {
                   <Text style={styles.metaText}>
                     {HISTORY_MODULE_LABELS[item.sourceModule]} • {formatSavedDateShort(item.createdAt)}
                   </Text>
-                  <Text style={styles.cardEyebrow}>Input preview</Text>
-                  <Text style={styles.cardDescription}>{normalizeHistoryPreview(item.inputPreview)}</Text>
+                  {!beginnerMode ? (
+                    <>
+                      <Text style={styles.cardEyebrow}>Input preview</Text>
+                      <Text style={styles.cardDescription}>{normalizeHistoryPreview(item.inputPreview)}</Text>
+                    </>
+                  ) : null}
                   <Text style={styles.cardEyebrow}>Result preview</Text>
                   <Text style={styles.cardDescription}>{normalizeHistoryPreview(item.resultPreview)}</Text>
-                  {item.warnings?.length ? (
+                  {!beginnerMode && item.warnings?.length ? (
                     <>
                       <Text style={styles.cardEyebrow}>Warnings</Text>
                       {item.warnings.map((warning) => (
@@ -915,7 +944,7 @@ export function SavedScreen() {
                       ))}
                     </>
                   ) : null}
-                  {item.disclaimer ? (
+                  {!beginnerMode && item.disclaimer ? (
                     <>
                       <Text style={styles.cardEyebrow}>Disclaimer</Text>
                       <Text style={styles.cardDescription}>{item.disclaimer}</Text>
@@ -947,10 +976,14 @@ export function SavedScreen() {
 
         {latestPhrases.length > 0 ? (
           <View style={styles.sectionStack}>
-            <SectionHeader
-              title="Saved phrases"
-              description={`${latestPhrases.length} shown from ${filteredPhrases.length} saved phrase${filteredPhrases.length === 1 ? '' : 's'}`}
-            />
+        <SectionHeader
+          title="Saved phrases"
+          description={
+            beginnerMode
+              ? `${latestPhrases.length} shown from ${filteredPhrases.length} saved phrases`
+              : `${latestPhrases.length} shown from ${filteredPhrases.length} saved phrase${filteredPhrases.length === 1 ? '' : 's'}`
+          }
+        />
             <View style={styles.phraseList}>
               {latestPhrases.map((phrase) => (
                 <PhraseCard
@@ -978,8 +1011,12 @@ export function SavedScreen() {
         {latestDocumentSummaries.length > 0 ? (
           <View style={styles.sectionStack}>
             <SectionHeader
-              title="Saved documents"
-              description={`${latestDocumentSummaries.length} shown from ${filteredDocumentSummaries.length} saved summar${filteredDocumentSummaries.length === 1 ? 'y' : 'ies'}`}
+              title="Saved document summaries"
+              description={
+                beginnerMode
+                  ? `${latestDocumentSummaries.length} shown from ${filteredDocumentSummaries.length} saved summaries`
+                  : `${latestDocumentSummaries.length} shown from ${filteredDocumentSummaries.length} saved summar${filteredDocumentSummaries.length === 1 ? 'y' : 'ies'}`
+              }
             />
             <View style={styles.placeholderGrid}>
               {latestDocumentSummaries.map((summary) => (
@@ -993,24 +1030,32 @@ export function SavedScreen() {
                   <Text style={styles.cardDescription}>
                     {DOCUMENT_LANGUAGE_LABELS[summary.languageMode]} • Saved {formatSavedDate(summary.createdAt)}
                   </Text>
-                  <Text style={styles.cardEyebrow}>Input preview</Text>
-                  <Text style={styles.cardDescription}>{summary.inputPreview}</Text>
+                  {!beginnerMode ? (
+                    <>
+                      <Text style={styles.cardEyebrow}>Input preview</Text>
+                      <Text style={styles.cardDescription}>{summary.inputPreview}</Text>
+                    </>
+                  ) : null}
                   <Text style={styles.cardEyebrow}>Simple summary</Text>
                   <Text style={styles.cardDescription}>{summary.simpleSummary}</Text>
-                  <Text style={styles.cardEyebrow}>Important fields</Text>
-                  {summary.importantFields.slice(0, 3).map((field) => (
-                    <View key={`${field.label}-${field.value}`} style={styles.savedFieldBlock}>
-                      <Text style={styles.cardDescription}>
-                        {field.label}: {field.value}
-                      </Text>
-                      {field.explanation ? (
-                        <Text style={styles.metaText}>{field.explanation}</Text>
-                      ) : null}
-                    </View>
-                  ))}
+                  {!beginnerMode ? (
+                    <>
+                      <Text style={styles.cardEyebrow}>Important fields</Text>
+                      {summary.importantFields.slice(0, 3).map((field) => (
+                        <View key={`${field.label}-${field.value}`} style={styles.savedFieldBlock}>
+                          <Text style={styles.cardDescription}>
+                            {field.label}: {field.value}
+                          </Text>
+                          {field.explanation ? (
+                            <Text style={styles.metaText}>{field.explanation}</Text>
+                          ) : null}
+                        </View>
+                      ))}
+                    </>
+                  ) : null}
                   <Text style={styles.cardEyebrow}>Suggested action</Text>
                   <Text style={styles.cardDescription}>{summary.suggestedAction}</Text>
-                  {summary.warnings.length > 0 ? (
+                  {!beginnerMode && summary.warnings.length > 0 ? (
                     <>
                       <Text style={styles.cardEyebrow}>Warnings</Text>
                       {summary.warnings.slice(0, 2).map((warning) => (
@@ -1037,7 +1082,14 @@ export function SavedScreen() {
 
         {filteredAddress ? (
           <View style={styles.sectionStack}>
-            <SectionHeader title="Saved address" description="Keep one formatted address easy to reuse for forms and deliveries." />
+            <SectionHeader
+              title="Saved address"
+              description={
+                beginnerMode
+                  ? 'Keep one formatted address easy to reuse.'
+                  : 'Keep one formatted address easy to reuse for forms and deliveries.'
+              }
+            />
             <AppCard style={styles.savedItemCard}>
               <View style={styles.cardHeader}>
                 <Text style={styles.cardTitle}>Japanese address</Text>
@@ -1068,7 +1120,11 @@ export function SavedScreen() {
           <View style={styles.sectionStack}>
             <SectionHeader
               title="Saved grocery scans"
-              description={`${latestGroceryScans.length} shown from ${filteredGroceryScans.length} saved scan${filteredGroceryScans.length === 1 ? '' : 's'}`}
+              description={
+                beginnerMode
+                  ? `${latestGroceryScans.length} shown from ${filteredGroceryScans.length} saved scans`
+                  : `${latestGroceryScans.length} shown from ${filteredGroceryScans.length} saved scan${filteredGroceryScans.length === 1 ? '' : 's'}`
+              }
             />
             <AppCard style={styles.historyCard}>
               <View style={styles.cardHeader}>
@@ -1122,13 +1178,17 @@ export function SavedScreen() {
                   <Text style={styles.cardDescription}>
                     {GROCERY_LANGUAGE_LABELS[scan.languageMode]} • Saved {formatSavedDate(scan.createdAt)}
                   </Text>
-                  <Text style={styles.cardEyebrow}>Input preview</Text>
-                  <Text style={styles.cardDescription}>{scan.inputPreview}</Text>
+                  {!beginnerMode ? (
+                    <>
+                      <Text style={styles.cardEyebrow}>Input preview</Text>
+                      <Text style={styles.cardDescription}>{scan.inputPreview}</Text>
+                    </>
+                  ) : null}
                   <Text style={styles.cardEyebrow}>Simple explanation</Text>
                   <Text style={styles.cardDescription}>{scan.simpleExplanation}</Text>
-                  <Text style={styles.cardEyebrow}>Ingredients</Text>
-                  <Text style={styles.cardDescription}>{scan.ingredientsSummary}</Text>
-                  {scan.allergenWarnings.length > 0 ? (
+                  {!beginnerMode ? <Text style={styles.cardEyebrow}>Ingredients</Text> : null}
+                  {!beginnerMode ? <Text style={styles.cardDescription}>{scan.ingredientsSummary}</Text> : null}
+                  {!beginnerMode && scan.allergenWarnings.length > 0 ? (
                     <>
                       <Text style={styles.cardEyebrow}>Allergy warnings</Text>
                       {scan.allergenWarnings.slice(0, 2).map((warning) => (
@@ -1138,7 +1198,7 @@ export function SavedScreen() {
                       ))}
                     </>
                   ) : null}
-                  {scan.dietaryWarnings.length > 0 ? (
+                  {!beginnerMode && scan.dietaryWarnings.length > 0 ? (
                     <>
                       <Text style={styles.cardEyebrow}>Dietary warnings</Text>
                       {scan.dietaryWarnings.slice(0, 2).map((warning) => (
@@ -1148,7 +1208,7 @@ export function SavedScreen() {
                       ))}
                     </>
                   ) : null}
-                  {scan.concerns.length > 0 ? (
+                  {!beginnerMode && scan.concerns.length > 0 ? (
                     <>
                       <Text style={styles.cardEyebrow}>Selected concerns</Text>
                       <Text style={styles.cardDescription}>
@@ -1156,16 +1216,24 @@ export function SavedScreen() {
                       </Text>
                     </>
                   ) : null}
-                  <Text style={styles.cardEyebrow}>Expiration / storage</Text>
-                  <Text style={styles.cardDescription}>
-                    {scan.expirationInfo} {scan.storageInfo}
-                  </Text>
-                  <Text style={styles.cardEyebrow}>Cooking instructions</Text>
-                  <Text style={styles.cardDescription}>{scan.cookingInstructions}</Text>
+                  {!beginnerMode ? (
+                    <>
+                      <Text style={styles.cardEyebrow}>Expiration / storage</Text>
+                      <Text style={styles.cardDescription}>
+                        {scan.expirationInfo} {scan.storageInfo}
+                      </Text>
+                      <Text style={styles.cardEyebrow}>Cooking instructions</Text>
+                      <Text style={styles.cardDescription}>{scan.cookingInstructions}</Text>
+                    </>
+                  ) : null}
                   <Text style={styles.cardEyebrow}>Suggested action</Text>
                   <Text style={styles.cardDescription}>{scan.suggestedAction}</Text>
-                  <Text style={styles.cardEyebrow}>Disclaimer</Text>
-                  <Text style={styles.cardDescription}>{scan.disclaimer}</Text>
+                  {!beginnerMode ? (
+                    <>
+                      <Text style={styles.cardEyebrow}>Disclaimer</Text>
+                      <Text style={styles.cardDescription}>{scan.disclaimer}</Text>
+                    </>
+                  ) : null}
                   <AppButton
                     variant="outline"
                     disabled={isSavingGroceryScan}
@@ -1182,7 +1250,11 @@ export function SavedScreen() {
 
       <SavedSectionShell
         title="Grouped by source"
-        description="Phrase cards stay grouped by where you saved them, which makes the return path easier when you need a specific kind of help."
+        description={
+          beginnerMode
+            ? 'Phrase cards stay grouped by where you saved them.'
+            : 'Phrase cards stay grouped by where you saved them, which makes the return path easier when you need a specific kind of help.'
+        }
       >
         {isLoading ? (
           <View style={styles.loadingCard}>
@@ -1248,7 +1320,11 @@ export function SavedScreen() {
 
       <SavedSectionShell
         title="Future saved items"
-        description="These areas are placeholders for later MVP modules."
+        description={
+          beginnerMode
+            ? 'These areas are placeholders for later modules.'
+            : 'These areas are placeholders for later MVP modules.'
+        }
       >
         <View style={styles.placeholderGrid}>
           {FUTURE_SAVED_SECTIONS.map((section) => (
@@ -1267,7 +1343,11 @@ export function SavedScreen() {
 
       <InfoBanner
         title="On-device only"
-        description="Saved phrases, document summaries, grocery scans, and local app data stay on this device in the MVP and are cleared by Delete Local Data in Settings."
+        description={
+          beginnerMode
+            ? 'Saved phrases, summaries, scans, and local app data stay on this device in the MVP.'
+            : 'Saved phrases, document summaries, grocery scans, and local app data stay on this device in the MVP and are cleared by Delete Local Data in Settings.'
+        }
       />
     </ScreenContainer>
   );

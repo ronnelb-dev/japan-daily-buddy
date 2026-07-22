@@ -16,6 +16,7 @@ import { useSavedPhrases } from '@/hooks/useSavedPhrases';
 import { useAiHistory } from '@/hooks/useAiHistory';
 import { useAiSettings } from '@/hooks/useAiSettings';
 import { useAiUsageLimits } from '@/hooks/useAiUsageLimits';
+import { useUserProfile } from '@/hooks/useUserProfile';
 import type {
   ConversationPhrase,
   ConversationPhraseCategory,
@@ -65,6 +66,7 @@ const TONE_LABELS: Record<ConversationTone, string> = {
 export function ConversationScreen() {
   const router = useRouter();
   const { value: aiSettings } = useAiSettings();
+  const { value: userProfile } = useUserProfile();
   const { addAiHistoryItem } = useAiHistory();
   const [situation, setSituation] = useState('asking for help politely');
   const [message, setMessage] = useState('Can you help me?');
@@ -100,6 +102,7 @@ export function ConversationScreen() {
   } = useSavedPhrases();
   const { canUseTextAi, incrementTextUsage, getRemainingTextRequests } =
     useAiUsageLimits();
+  const beginnerMode = userProfile?.beginnerMode ?? true;
   const realAiEnabled = aiSettings.realAiEnabled;
   const requireConfirmationBeforeSending = aiSettings.requireConfirmationBeforeSending;
   const geminiBackendAvailable = canUseGeminiBackend();
@@ -273,15 +276,28 @@ export function ConversationScreen() {
           Conversation Helper
         </Text>
         <Text style={styles.screenSubtitle}>
-          Simple Japanese phrases for daily-life situations, with romaji and English/Taglish meaning.
+          {beginnerMode
+            ? 'Simple Japanese phrases for daily-life situations.'
+            : 'Simple Japanese phrases for daily-life situations, with romaji and English/Taglish meaning.'}
         </Text>
       </View>
 
-      <InfoBanner title="Mock conversation helper" description={INFO_MESSAGE} />
+      <InfoBanner
+        title={beginnerMode ? 'Beginner mode on' : 'Mock conversation helper'}
+        description={
+          beginnerMode
+            ? 'Simple wording and polite defaults are on. You can still open the full options below.'
+            : INFO_MESSAGE
+        }
+      />
       {realAiEnabled ? (
         <InfoBanner
           title="Gemini AI is available"
-          description="Mock mode stays the default. You can optionally send a conversation request to Gemini after confirmation."
+          description={
+            beginnerMode
+              ? 'Mock mode stays the default. Use Gemini only when you want extra help.'
+              : 'Mock mode stays the default. You can optionally send a conversation request to Gemini after confirmation.'
+          }
         />
       ) : (
         <InfoBanner
@@ -300,8 +316,12 @@ export function ConversationScreen() {
 
       <View style={styles.section}>
         <SectionHeader
-          title="Mock AI phrase helper"
-          description="Describe what you want to say. This returns a local mock phrase only."
+          title={beginnerMode ? 'Simple phrase helper' : 'Mock AI phrase helper'}
+          description={
+            beginnerMode
+              ? 'Describe what you want to say. You will get a calm local mock phrase.'
+              : 'Describe what you want to say. This returns a local mock phrase only.'
+          }
         />
         <AppCard style={styles.formCard}>
           <AppTextInput
@@ -395,8 +415,12 @@ export function ConversationScreen() {
           title={analysisSource === 'gemini' ? 'Gemini AI result' : 'Mock result'}
           description={
             analysisSource === 'gemini'
-              ? 'This came from Gemini after confirmation.'
-              : 'Prepared so real AI can replace the mock response later.'
+              ? beginnerMode
+                ? 'This came from Gemini after confirmation.'
+                : 'This came from Gemini after confirmation.'
+              : beginnerMode
+                ? 'Prepared locally and ready for a clearer AI replacement later.'
+                : 'Prepared so real AI can replace the mock response later.'
           }
         />
         {analysisSource === 'gemini' && geminiResult ? (
@@ -467,7 +491,11 @@ export function ConversationScreen() {
       <View style={styles.section}>
         <SectionHeader
           title="Browse phrases"
-          description="Search or filter simple daily-life Japanese phrases."
+          description={
+            beginnerMode
+              ? 'Search simple daily-life Japanese phrases.'
+              : 'Search or filter simple daily-life Japanese phrases.'
+          }
         />
         <AppTextInput
           label="Search phrase"

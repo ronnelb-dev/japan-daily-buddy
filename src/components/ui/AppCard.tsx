@@ -15,14 +15,14 @@ export function AppCard({ children, style, ...props }: AppCardProps) {
 
 const styles = StyleSheet.create({
   card: {
-    padding: Spacing.lg,
+    padding: Spacing.xl,
     backgroundColor: Colors.light.card,
     borderWidth: 1,
     borderColor: Colors.light.border,
     borderRadius: Radius.xl,
-    shadowColor: '#000000',
+    shadowColor: Colors.light.primary,
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: Platform.OS === 'ios' ? 0.04 : 0,
+    shadowOpacity: Platform.OS === 'ios' ? 0.035 : 0,
     shadowRadius: 8,
     elevation: 2,
   },

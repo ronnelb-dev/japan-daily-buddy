@@ -41,6 +41,7 @@ import {
   type GarbageSettingsRecord,
 } from '@/types/garbageSettings';
 import type { UserProfile } from '@/types/user';
+import { useUserProfile } from '@/hooks/useUserProfile';
 
 const DISCLAIMER =
   'Trash rules vary by city and ward. This app may contain sample or manually verified data. Always confirm important rules with your local city or ward.';
@@ -253,11 +254,12 @@ export function GarbageScreen() {
     error: garbageSyncError,
     syncNow: syncGarbageSettingsNow,
   } = useGarbageSettingsSync();
-  const { value: storedProfile } = useStoredState<UserProfile | null>(STORAGE_KEYS.USER_PROFILE, null);
+  const { value: storedProfile } = useUserProfile();
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<GarbageCategory | null>(null);
   const normalizedSavedLocation = toGarbageLocation(normalizeStoredGarbageSettings(savedLocation));
   const fallbackProfileLocation = findMockLocation(profileLocation(storedProfile));
+  const beginnerMode = storedProfile?.beginnerMode ?? true;
   const selectedLocation = normalizedSavedLocation ?? fallbackProfileLocation;
   const hasSelectedLocation = hasGarbageLocation(selectedLocation);
   const allKnownLocations = getAvailableGarbageLocations();
@@ -318,7 +320,9 @@ export function GarbageScreen() {
           Garbage Helper
         </Text>
         <Text style={styles.screenSubtitle}>
-          Sample sorting and collection guidance for daily life in Japan.
+          {beginnerMode
+            ? 'Sample sorting and collection guidance for daily life in Japan.'
+            : 'Sample sorting and collection guidance for daily life in Japan.'}
         </Text>
       </View>
 
@@ -332,7 +336,9 @@ export function GarbageScreen() {
           </Text>
           <Text style={styles.cardDescription}>
             {hasSelectedLocation && locationRules.length > 0
-              ? `See what can go out today, what is next, and what rules matter most.`
+              ? beginnerMode
+                ? 'See today’s pickup, what is next, and the rules that matter most.'
+                : `See what can go out today, what is next, and what rules matter most.`
               : 'Pick a sample location to see today’s disposal guidance.'}
           </Text>
         </View>
@@ -381,7 +387,7 @@ export function GarbageScreen() {
               ? 'Trash rules need verification'
               : 'Sample trash rules'
         }
-        description={DISCLAIMER}
+        description={beginnerMode ? 'Always confirm local trash rules before you go out.' : DISCLAIMER}
       />
 
       {garbageStorageError ? (
@@ -402,7 +408,11 @@ export function GarbageScreen() {
 
       <GarbageSection
         title="Your sample location"
-        description="Choose one mock city or ward for this MVP. The selected location drives today and tomorrow guidance.">
+        description={
+          beginnerMode
+            ? 'Choose one mock city or ward. It drives today and tomorrow guidance.'
+            : 'Choose one mock city or ward for this MVP. The selected location drives today and tomorrow guidance.'
+        }>
         <AppCard style={styles.locationCard}>
           <Text style={styles.currentLocationLabel}>Current selected location</Text>
           <Text style={styles.currentLocation}>
@@ -418,7 +428,7 @@ export function GarbageScreen() {
             </View>
           ) : null}
 
-          {hasSelectedLocation && locationRules.length > 0 ? (
+          {hasSelectedLocation && locationRules.length > 0 && !beginnerMode ? (
             <Text style={styles.locationMetaText}>
               {locationRules[0].sourceName} · Last checked {new Date(locationRules[0].lastCheckedAt).toLocaleDateString()}
             </Text>
@@ -444,8 +454,9 @@ export function GarbageScreen() {
 
           {fallbackProfileLocation && !normalizedSavedLocation ? (
             <Text style={styles.helperText}>
-              We found this mock location from your Settings profile. Save a choice here if you want
-              a separate garbage location.
+              {beginnerMode
+                ? 'We found this mock location from your Settings profile.'
+                : 'We found this mock location from your Settings profile. Save a choice here if you want a separate garbage location.'}
             </Text>
           ) : null}
         </AppCard>
@@ -453,7 +464,11 @@ export function GarbageScreen() {
 
       <GarbageSection
         title="Cloud sync"
-        description="Optional backup for the selected location and reminder preferences only.">
+        description={
+          beginnerMode
+            ? 'Optional backup for the selected location and reminder preferences.'
+            : 'Optional backup for the selected location and reminder preferences only.'
+        }>
         <AppCard style={styles.syncCard}>
           <InfoBanner
             variant={garbageSyncSettings.syncGarbageSettings ? 'success' : 'info'}
@@ -467,8 +482,12 @@ export function GarbageScreen() {
 
           <Text style={styles.helperText}>
             {garbageSyncSettings.syncGarbageSettings
-              ? 'Garbage settings are saved on this device. They will sync when cloud backup is available.'
-              : 'Cloud backup is off. Your selected location and reminder preferences remain local-only.'}
+              ? beginnerMode
+                ? 'Garbage settings stay on this device and sync when cloud backup is available.'
+                : 'Garbage settings are saved on this device. They will sync when cloud backup is available.'
+              : beginnerMode
+                ? 'Cloud backup is off. Your selected location and reminder preferences remain local-only.'
+                : 'Cloud backup is off. Your selected location and reminder preferences remain local-only.'}
           </Text>
 
           {garbageSyncSettings.lastGarbageSettingsSyncedAt ? (
@@ -506,18 +525,24 @@ export function GarbageScreen() {
         <>
           <GarbageSection
             title="Source and status"
-            description="Use this to see whether the current location is sample, verified, or still needs confirmation.">
+            description={
+              beginnerMode
+                ? 'Check whether the current location is sample, verified, or still needs confirmation.'
+                : 'Use this to see whether the current location is sample, verified, or still needs confirmation.'
+            }>
             <AppCard style={styles.sourceCard}>
               <View style={styles.sourceHeader}>
                 <DataStatusBadge status={getGarbageDataStatus(locationRules)} />
                 <Text style={styles.sourceName}>{locationRules[0].sourceName}</Text>
               </View>
-              <Text style={styles.helperText}>
-                {locationRules[0].sourceUrl}
-              </Text>
-              <Text style={styles.helperText}>
-                Last checked {new Date(locationRules[0].lastCheckedAt).toLocaleDateString()}
-              </Text>
+              {!beginnerMode ? (
+                <>
+                  <Text style={styles.helperText}>{locationRules[0].sourceUrl}</Text>
+                  <Text style={styles.helperText}>
+                    Last checked {new Date(locationRules[0].lastCheckedAt).toLocaleDateString()}
+                  </Text>
+                </>
+              ) : null}
               <AppButton
                 variant="outline"
                 fullWidth
@@ -531,7 +556,11 @@ export function GarbageScreen() {
 
           <GarbageSection
             title="Today’s disposal"
-            description="Fast answer first: this shows the category you should check before going out.">
+            description={
+              beginnerMode
+                ? 'Fast answer first: check this before you go out.'
+                : 'Fast answer first: this shows the category you should check before going out.'
+            }>
             {reminder ? (
               <TodayRuleCard rule={reminder.rule} />
             ) : (
@@ -544,7 +573,11 @@ export function GarbageScreen() {
 
           <GarbageSection
             title="What’s next"
-            description="A quick look ahead so tomorrow does not become a surprise.">
+            description={
+              beginnerMode
+                ? 'A quick look ahead so tomorrow is not a surprise.'
+                : 'A quick look ahead so tomorrow does not become a surprise.'
+            }>
             {tomorrowRules.length > 0 ? (
               <View style={styles.nextList}>
                 {tomorrowRules.map((rule) => (
@@ -573,7 +606,7 @@ export function GarbageScreen() {
 
           <GarbageSection
             title="Search categories"
-            description="Try “bottle”, “cardboard”, “food”, or “battery”.">
+            description={beginnerMode ? 'Try bottle, cardboard, food, or battery.' : 'Try “bottle”, “cardboard”, “food”, or “battery”.'}>
             <AppTextInput
               label="Search trash item or category"
               value={query}
@@ -584,7 +617,9 @@ export function GarbageScreen() {
             />
           </GarbageSection>
 
-          <GarbageSection title="Category cards" description="Tap a category to focus the list below.">
+          <GarbageSection
+            title="Category cards"
+            description={beginnerMode ? 'Tap a category to focus the list below.' : 'Tap a category to focus the list below.'}>
             <View style={styles.filterChipRow}>
               <Pressable
                 onPress={() => setSelectedCategory(null)}
@@ -619,7 +654,11 @@ export function GarbageScreen() {
 
           <GarbageSection
             title="All categories"
-            description={`${displayedRules.length} of ${locationRules.length} categories shown`}>
+            description={
+              beginnerMode
+                ? `${displayedRules.length} of ${locationRules.length} categories`
+                : `${displayedRules.length} of ${locationRules.length} categories shown`
+            }>
             {displayedRules.length === 0 ? (
               <EmptyState
                 title="No matching trash item found."

@@ -20,6 +20,7 @@ import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
 import { useExpenseSync } from '@/hooks/useExpenseSync';
 import { useExpenses } from '@/hooks/useExpenses';
+import { useUserProfile } from '@/hooks/useUserProfile';
 import type { Expense, ExpenseCategory } from '@/modules/expenses/expenses.types';
 import {
   EXPENSE_CATEGORIES,
@@ -407,6 +408,7 @@ function RecentExpenseRow({
 export function ExpensesScreen() {
   const router = useRouter();
   const { expenses, isLoading, isSaving, error, addExpense, deleteExpense } = useExpenses();
+  const { value: userProfile } = useUserProfile();
   const {
     status: cloudStatus,
     syncSettings: cloudSyncSettings,
@@ -423,6 +425,7 @@ export function ExpensesScreen() {
   const weeklyTotal = useMemo(() => getWeeklyExpenseTotal(expenses), [expenses]);
   const monthlyTotal = useMemo(() => getMonthlyExpenseTotal(expenses), [expenses]);
   const recentExpenses = useMemo(() => sortRecentExpenses(expenses), [expenses]);
+  const beginnerMode = userProfile?.beginnerMode ?? true;
 
   const categoryBreakdown = useMemo(() => {
     const totals = EXPENSE_CATEGORIES.map((category) => {
@@ -513,17 +516,24 @@ export function ExpensesScreen() {
           Expense Tracker
         </Text>
         <Text style={styles.screenSubtitle}>
-          Track simple yen expenses on this device. No charts, no bank connection.
+          {beginnerMode
+            ? 'Track simple yen expenses on this device.'
+            : 'Track simple yen expenses on this device. No charts, no bank connection.'}
         </Text>
       </View>
 
       <AppCard style={styles.heroCard}>
         <View style={styles.heroCopy}>
           <Text style={styles.cardEyebrow}>At a glance</Text>
-          <Text style={styles.heroTitle}>Keep track of spending in yen without losing the big picture.</Text>
+          <Text style={styles.heroTitle}>
+            {beginnerMode
+              ? 'Keep spending in yen easy to scan.'
+              : 'Keep track of spending in yen without losing the big picture.'}
+          </Text>
           <Text style={styles.cardDescription}>
-            Weekly and monthly totals are shown first, followed by category patterns and your most
-            recent entries.
+            {beginnerMode
+              ? 'Weekly totals, monthly totals, and recent entries stay simple and clear.'
+              : 'Weekly and monthly totals are shown first, followed by category patterns and your most recent entries.'}
           </Text>
         </View>
         <View style={styles.heroStatsRow}>
@@ -537,17 +547,23 @@ export function ExpensesScreen() {
             value={formatYen(monthlyTotal)}
             hint="Current calendar month"
           />
-          <ExpenseStatCard
-            label="Entries"
-            value={`${recentExpenses.length}`}
-            hint={recentExpenses.length ? 'saved locally' : 'nothing saved yet'}
-          />
+          {!beginnerMode ? (
+            <ExpenseStatCard
+              label="Entries"
+              value={`${recentExpenses.length}`}
+              hint={recentExpenses.length ? 'saved locally' : 'nothing saved yet'}
+            />
+          ) : null}
         </View>
       </AppCard>
 
       <InfoBanner
         title="Local-only expense log"
-        description="For this MVP, expenses stay on your device and are used only for simple weekly and monthly totals."
+        description={
+          beginnerMode
+            ? 'Expenses stay on your device and help with simple weekly and monthly totals.'
+            : 'For this MVP, expenses stay on your device and are used only for simple weekly and monthly totals.'
+        }
       />
 
       <AppCard style={styles.syncCard}>
@@ -597,7 +613,11 @@ export function ExpensesScreen() {
 
       <SectionShell
         title="Spending pattern"
-        description="These totals help you scan where money is going before you open the full list.">
+        description={
+          beginnerMode
+            ? 'These totals help you scan where money is going.'
+            : 'These totals help you scan where money is going before you open the full list.'
+        }>
         <AppCard style={styles.summaryCard}>
           <View style={styles.patternHeader}>
             <View style={styles.patternCopy}>
@@ -609,12 +629,14 @@ export function ExpensesScreen() {
                 {topCategory ? `${formatYen(topCategory.total)} spent in this category` : 'Add a few expenses to see a pattern.'}
               </Text>
             </View>
-            <View style={styles.patternMetric}>
-              <Text style={styles.patternMetricValue}>
-                {expenses.length ? `${Math.round((weeklyTotal / Math.max(monthlyTotal, 1)) * 100)}%` : '0%'}
-              </Text>
-              <Text style={styles.patternMetricHint}>week vs month</Text>
-            </View>
+            {!beginnerMode ? (
+              <View style={styles.patternMetric}>
+                <Text style={styles.patternMetricValue}>
+                  {expenses.length ? `${Math.round((weeklyTotal / Math.max(monthlyTotal, 1)) * 100)}%` : '0%'}
+                </Text>
+                <Text style={styles.patternMetricHint}>week vs month</Text>
+              </View>
+            ) : null}
           </View>
 
           <View style={styles.breakdownList}>
@@ -639,7 +661,15 @@ export function ExpensesScreen() {
 
       <SectionShell
         title="Recent expenses"
-        description={recentExpenses.length ? `${recentExpenses.length} saved locally` : 'Nothing saved yet'}>
+        description={
+          beginnerMode
+            ? recentExpenses.length
+              ? `${recentExpenses.length} saved`
+              : 'Nothing saved yet'
+            : recentExpenses.length
+              ? `${recentExpenses.length} saved locally`
+              : 'Nothing saved yet'
+        }>
         {isLoading ? (
           <AppCard style={styles.loadingCard}>
             <ActivityIndicator color={Colors.light.primary} />
