@@ -2,6 +2,7 @@ import { type User } from '@supabase/supabase-js';
 
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import { supabase } from '@/services/supabase/supabaseClient';
+import { COPY } from '@/constants/copy';
 import { readStoredValue, writeStoredValue } from '@/services/storage/storage';
 import { getNotificationPermissions } from '@/services/notifications/notificationService';
 import { disableLocalReminder, enableLocalReminder } from '@/services/notifications/reminderScheduler';
@@ -280,9 +281,9 @@ export async function disableGarbageSettingsCloudSync() {
 }
 
 export async function syncGarbageSettingsToCloud(): Promise<GarbageSettingsSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync garbage settings.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const settings = await readCloudSyncSettings();
   if (!isGarbageSettingsSyncEnabled(settings)) {
@@ -310,9 +311,9 @@ export async function syncGarbageSettingsToCloud(): Promise<GarbageSettingsSyncR
 }
 
 export async function pullGarbageSettingsFromCloud(): Promise<GarbageSettingsSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync garbage settings.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const settings = await readCloudSyncSettings();
   if (!isGarbageSettingsSyncEnabled(settings)) {
@@ -401,7 +402,7 @@ export async function getLastGarbageSettingsSyncAt() {
 }
 
 export async function deleteCloudGarbageSettings() {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: 'Sign in to delete cloud garbage settings.' };
 

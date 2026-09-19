@@ -411,7 +411,7 @@ export function GarbageScreen() {
         description={
           beginnerMode
             ? 'Choose one mock city or ward. It drives today and tomorrow guidance.'
-            : 'Choose one mock city or ward for this MVP. The selected location drives today and tomorrow guidance.'
+            : 'Choose one sample city or ward. The selected location drives today and tomorrow guidance.'
         }>
         <AppCard style={styles.locationCard}>
           <Text style={styles.currentLocationLabel}>Current selected location</Text>
@@ -510,14 +510,14 @@ export function GarbageScreen() {
       {!hasSelectedLocation ? (
         <EmptyState
           title="Choose your city or ward so we can show sample trash rules."
-          description="For this MVP, Tokyo / Shinjuku and Osaka / Naniwa are available as sample locations."
+          description="Tokyo / Shinjuku and Osaka / Naniwa are available as sample locations."
         />
       ) : null}
 
       {hasSelectedLocation && locationRules.length === 0 ? (
         <EmptyState
-          title="No sample rules found yet for this location."
-          description="Try the sample locations listed above."
+          title="No sample rules found for this location yet."
+          description="Try another sample location or check collection details with your city or ward office."
         />
       ) : null}
 

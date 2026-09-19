@@ -20,6 +20,7 @@ import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
+import { COPY } from '@/constants/copy';
 import { useAiSettings } from '@/hooks/useAiSettings';
 import { useAiHistory } from '@/hooks/useAiHistory';
 import { useAiUsageLimits } from '@/hooks/useAiUsageLimits';
@@ -91,6 +92,14 @@ type ProfileForm = {
   beginnerMode: boolean;
 };
 
+export type SettingsView =
+  | 'home'
+  | 'profile'
+  | 'cloud-sync'
+  | 'ai'
+  | 'notifications'
+  | 'privacy';
+
 const DEFAULT_FORM: ProfileForm = {
   displayName: '',
   languagePreference: 'en',
@@ -133,7 +142,7 @@ const REMINDER_OPTIONS: Array<{
     type: 'moveInReminder',
     label: 'Move-in task reminders',
     description: 'Prepared for future move-in task due dates.',
-    scheduleDescription: () => 'Not scheduled yet. Move-in tasks do not have due dates in this MVP.',
+    scheduleDescription: () => 'Not scheduled yet. Move-in tasks do not have due dates yet.',
     disabled: true,
   },
   {
@@ -235,6 +244,34 @@ function SettingsSection({
   );
 }
 
+function SettingsLinkRow({
+  title,
+  description,
+  value,
+  onPress,
+}: {
+  title: string;
+  description: string;
+  value: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.settingsLinkRow, pressed && styles.choicePressed]}>
+      <View style={styles.settingsLinkCopy}>
+        <Text style={styles.settingsLinkTitle}>{title}</Text>
+        <Text style={styles.settingsLinkDescription}>{description}</Text>
+      </View>
+      <View style={styles.settingsLinkValueWrap}>
+        <Text style={styles.settingsLinkValue}>{value}</Text>
+        <Text style={styles.settingsLinkChevron}>›</Text>
+      </View>
+    </Pressable>
+  );
+}
+
 type SensitiveBackupStatus = 'local-only' | 'cloud-off' | 'off' | 'on';
 
 function getSensitiveBackupStatusLabel(status: SensitiveBackupStatus) {
@@ -289,7 +326,7 @@ function getAiHistorySyncStatusLabel(status: HistorySyncAvailability) {
   }
 }
 
-export function SettingsScreen() {
+export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
   const {
     value: storedProfile,
     isLoading,
@@ -956,9 +993,8 @@ export function SettingsScreen() {
     if (enabled && !geminiBackendAvailable) {
       setAiStatus({
         variant: 'warning',
-        title: 'Gemini is not configured',
-        description:
-          'Add EXPO_PUBLIC_AI_BACKEND_URL or EXPO_PUBLIC_SUPABASE_FUNCTIONS_URL, then restart the app to enable Gemini AI features.',
+        title: 'Gemini AI is unavailable',
+        description: COPY.ai.unavailable,
       });
       return;
     }
@@ -973,7 +1009,7 @@ export function SettingsScreen() {
     if (saved) {
       setAiStatus({
         variant: 'success',
-        title: enabled ? 'Real AI enabled' : 'Real AI disabled',
+        title: enabled ? 'Gemini AI enabled' : 'Gemini AI disabled',
         description: enabled
           ? 'Gemini AI can now be used for pasted text after confirmation in Document Helper.'
           : 'Mock mode stays the default.',
@@ -1394,21 +1430,32 @@ export function SettingsScreen() {
   return (
     <ScreenContainer contentContainerStyle={styles.screenContent}>
       <View style={styles.titleBlock}>
+        {view !== 'home' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back to Settings"
+            onPress={() => router.replace('/settings')}
+            style={({ pressed }) => [styles.backLink, pressed && styles.choicePressed]}>
+            <Text style={styles.backLinkText}>‹ Settings</Text>
+          </Pressable>
+        ) : null}
         <Text accessibilityRole="header" style={styles.screenTitle}>
-          Settings
+          {view === 'home' ? 'Settings' : view === 'cloud-sync' ? 'Cloud backup' : view === 'ai' ? 'AI & history' : view === 'notifications' ? 'Notifications' : view === 'privacy' ? 'Privacy & data' : 'Profile & preferences'}
         </Text>
         <Text style={styles.screenSubtitle}>
-          Personalize your daily helper. Your information stays on this device.
+          {view === 'home'
+            ? 'Personalize your daily helper. Your information stays on this device.'
+            : 'Manage this part of your Japan Daily Buddy experience.'}
         </Text>
       </View>
 
-      <AppCard style={styles.overviewCard}>
+      {view === 'home' ? <AppCard style={styles.overviewCard}>
         <View style={styles.overviewCopy}>
           <Text style={styles.cardEyebrow}>Overview</Text>
           <Text style={styles.cardTitle}>Personal controls and local reminders</Text>
               <Text style={styles.helperText}>
                 Profile details, language preferences, reminder settings, and local app data all stay
-                on this device in the MVP. If you change your prefecture, city, or ward, the garbage
+                on this device for now. If you change your prefecture, city, or ward, the garbage
                 helper will follow that location.
               </Text>
         </View>
@@ -1427,9 +1474,50 @@ export function SettingsScreen() {
           />
           <SettingsSummaryStat label="Local data" value="On device" />
         </View>
-      </AppCard>
+      </AppCard> : null}
 
-      <SettingsSection
+      {view === 'home' ? (
+        <AppCard style={styles.settingsCard}>
+          <SettingsLinkRow
+            title="Profile & preferences"
+            description={storedProfile?.displayName ? `Greeting ${storedProfile.displayName}` : 'Add your name and Japan location'}
+            value={form.beginnerMode ? 'Beginner' : 'Standard'}
+            onPress={() => router.push('/settings/profile')}
+          />
+          <SettingsLinkRow
+            title="Account, cloud & sensitive backup"
+            description={user ? user.email ?? 'Signed in' : 'Guest mode · local only'}
+            value={cloudSyncSettings.enabled ? 'On' : 'Off'}
+            onPress={() => router.push('/settings/cloud-sync')}
+          />
+          <SettingsLinkRow
+            title="AI & history"
+            description="Choose mock mode, Gemini confirmation, and local history"
+            value={aiSettings.realAiEnabled ? 'Gemini' : 'Mock'}
+            onPress={() => router.push('/settings/ai')}
+          />
+          <SettingsLinkRow
+            title="Notifications"
+            description="Local reminders for daily-life tasks"
+            value={reminderSettings.trashRemindersEnabled || reminderSettings.emergencyBagReminderEnabled || reminderSettings.weeklyExpenseReviewEnabled ? 'On' : 'Off'}
+            onPress={() => router.push('/settings/notifications')}
+          />
+          <SettingsLinkRow
+            title="Privacy & data"
+            description="Export or remove local and cloud-backed data"
+            value="Manage"
+            onPress={() => router.push('/settings/privacy')}
+          />
+          <SettingsLinkRow
+            title="About / Beta Notes"
+                description="Review the beginner guide and how local data works"
+            value="Beta"
+            onPress={() => router.push('/onboarding')}
+          />
+        </AppCard>
+      ) : null}
+
+      {view === 'profile' ? <SettingsSection
         title="Onboarding"
         description="Review the first-time intro anytime, or reset it for a fresh start.">
         <AppCard style={styles.settingsCard}>
@@ -1437,7 +1525,7 @@ export function SettingsScreen() {
             <Text style={styles.cardTitle}>First-time guide</Text>
             <Text style={styles.helperText}>
               Helpful for showing the app to a new user, or if you want to re-read the privacy and
-              local-first notes.
+              local data notes.
             </Text>
             <AppButton fullWidth onPress={() => router.push('/onboarding')}>
               View onboarding again
@@ -1453,7 +1541,7 @@ export function SettingsScreen() {
             </AppButton>
           </View>
         </AppCard>
-      </SettingsSection>
+      </SettingsSection> : null}
 
       {isLoading ? (
         <AppCard style={styles.loadingCard}>
@@ -1462,7 +1550,7 @@ export function SettingsScreen() {
         </AppCard>
       ) : null}
 
-      {!isLoading ? (
+      {!isLoading && view !== 'home' ? (
         <>
           {status === 'saved' ? (
             <InfoBanner
@@ -1488,7 +1576,7 @@ export function SettingsScreen() {
             <InfoBanner variant={aiStatus.variant} title={aiStatus.title} description={aiStatus.description} />
           ) : null}
 
-          <SettingsSection
+          {view === 'profile' ? <SettingsSection
             title="Profile and identity"
             description="This helps the app greet you and understand where you live in Japan."
           >
@@ -1534,9 +1622,9 @@ export function SettingsScreen() {
                 onChangeText={(value) => updateField('ward', value)}
               />
             </AppCard>
-          </SettingsSection>
+          </SettingsSection> : null}
 
-          <SettingsSection
+          {view === 'profile' ? <SettingsSection
             title="App Preferences"
             description="Choose how the app speaks to you and how much step-by-step help to show."
           >
@@ -1580,20 +1668,20 @@ export function SettingsScreen() {
                 />
               </View>
             </AppCard>
-          </SettingsSection>
+          </SettingsSection> : null}
 
-          <AppButton fullWidth loading={isSaving} onPress={() => void handleSave()}>
+          {view === 'profile' ? <AppButton fullWidth loading={isSaving} onPress={() => void handleSave()}>
             Save my info
-          </AppButton>
+          </AppButton> : null}
 
-          <InfoBanner
+          {view === 'profile' ? <InfoBanner
             title="Your privacy"
-            description="For this MVP, your profile and reminder preferences are stored only on this device. They are not uploaded, synced, or sent to an AI service."
-          />
+                  description="Your profile and reminder preferences stay on this device. They are not sent to the cloud or to an AI service."
+          /> : null}
 
-          <SettingsSection
+          {view === 'cloud-sync' ? <SettingsSection
             title="Account"
-            description="Optional sign-in for cloud backup. Guest mode stays available."
+          description={COPY.privacy.cloudOptional}
           >
             <AppCard style={styles.settingsCard}>
               {isLoadingAuth ? (
@@ -1604,15 +1692,15 @@ export function SettingsScreen() {
                 title={user ? 'Signed in' : 'Using guest mode'}
                 description={
                   user
-                    ? `Signed in as ${user.email ?? 'your account'}. Cloud backup is optional.`
-                    : 'Your data is currently stored only on this device.'
+                    ? `Signed in as ${user.email ?? 'your account'}. ${COPY.privacy.cloudOptional}`
+                    : `${COPY.privacy.guestMode} ${COPY.privacy.localDefault}`
                 }
               />
               {!authAvailable ? (
                 <InfoBanner
                   variant="warning"
                   title="Sign-in not ready"
-                  description="Sign-in is not set up in this build yet."
+                  description="Sign-in is not available yet."
                 />
               ) : null}
               {user ? (
@@ -1638,13 +1726,13 @@ export function SettingsScreen() {
               ) : null}
               <Text style={styles.helperText}>
                 {user
-                  ? 'Cloud backup is still optional. Your current MVP data stays local unless you turn it on.'
+                  ? 'Cloud backup is still optional. Your current data stays local unless you turn it on.'
                   : 'You can keep using the app without logging in.'}
               </Text>
             </AppCard>
-          </SettingsSection>
+          </SettingsSection> : null}
 
-          <SettingsSection
+          {view === 'cloud-sync' ? <SettingsSection
             title="Cloud Sync"
             description="Optional cloud backup for low-risk local settings."
           >
@@ -2281,7 +2369,7 @@ export function SettingsScreen() {
                 </AppButton>
               ) : null}
             </AppCard>
-          </SettingsSection>
+          </SettingsSection> : null}
 
           <Modal
             animationType="fade"
@@ -2411,7 +2499,7 @@ export function SettingsScreen() {
             </View>
           </Modal>
 
-          <SettingsSection
+          {view === 'ai' ? <SettingsSection
             title="AI & Privacy"
             description="Mock mode keeps results on your device. Gemini AI mode may send text to an online AI service after confirmation."
           >
@@ -2419,7 +2507,7 @@ export function SettingsScreen() {
               <View style={styles.stackBlock}>
                 <Text style={styles.cardEyebrow}>Current mode</Text>
                 <Text style={styles.cardTitle}>
-                  {aiSettings.realAiEnabled ? 'Gemini AI enabled' : 'Mock/demo only'}
+                  {aiSettings.realAiEnabled ? 'Gemini AI enabled' : 'Mock mode only'}
                 </Text>
                 <Text style={styles.helperText}>
                   {aiSettings.realAiEnabled
@@ -2429,16 +2517,12 @@ export function SettingsScreen() {
               </View>
 
               {!geminiBackendAvailable ? (
-                <InfoBanner
-                  variant="warning"
-                  title="Gemini backend not configured"
-                  description="To enable Gemini AI on this device, set EXPO_PUBLIC_AI_BACKEND_URL or EXPO_PUBLIC_SUPABASE_FUNCTIONS_URL in the app environment and restart."
-                />
+                <InfoBanner variant="warning" title="Gemini AI is not available" description={COPY.ai.unavailable} />
               ) : null}
 
               <InfoBanner
                 title="Text will be sent online"
-                description="If you turn on Gemini AI and confirm a send, pasted text or selected images may be analyzed by an online AI service."
+                description={`${COPY.privacy.textOnline} ${COPY.privacy.imageOnline}`}
               />
 
               <View style={styles.aiHistoryStatsRow}>
@@ -2460,14 +2544,14 @@ export function SettingsScreen() {
                 </View>
               </View>
               <Text style={styles.helperText}>
-                These limits help protect the free Gemini API quota during MVP testing.
+                These limits help keep Gemini AI available during testing.
               </Text>
 
               <View style={styles.switchRow}>
                 <View style={styles.switchCopy}>
                   <Text style={styles.cardTitle}>Allow Gemini AI features</Text>
                   <Text style={styles.helperText}>
-                    Mock mode stays on your device. Gemini AI can be used only after confirmation, and it sends data online.
+                    {COPY.privacy.mockMode} Gemini AI is optional and only works after you confirm an online request.
                   </Text>
                 </View>
                 {isLoadingAiSettings ? (
@@ -2525,7 +2609,7 @@ export function SettingsScreen() {
                 )}
               </View>
 
-              <Text style={styles.helperText}>Images stay on your device in mock mode. Gemini sends selected data online only after confirmation.</Text>
+              <Text style={styles.helperText}>{COPY.privacy.mockMode} {COPY.privacy.imageOnline}</Text>
 
               {aiStorageError ? (
                 <InfoBanner
@@ -2538,9 +2622,9 @@ export function SettingsScreen() {
                 <InfoBanner variant="warning" title="AI usage issue" description={aiUsageError} />
               ) : null}
             </AppCard>
-          </SettingsSection>
+          </SettingsSection> : null}
 
-          <SettingsSection
+          {view === 'ai' ? <SettingsSection
             title="AI history"
             description="Review your local AI/helper usage log and optionally back up preview-only history."
           >
@@ -2665,7 +2749,7 @@ export function SettingsScreen() {
             <AppCard style={styles.settingsCard}>
               <InfoBanner
                 title="Local-only storage"
-                description="AI history is stored locally on this device. Full images and API keys are not stored."
+                description="AI history is stored locally on this device. Full images and private access details are not stored."
               />
               <Text style={styles.helperText}>
                 You can view recent helper results from Document, Grocery, Conversation, Clinic, and Work here.
@@ -2692,9 +2776,9 @@ export function SettingsScreen() {
                 {isSavingAiHistory ? 'Clearing…' : 'Clear AI history'}
               </AppButton>
             </AppCard>
-          </SettingsSection>
+          </SettingsSection> : null}
 
-          <SettingsSection
+          {view === 'notifications' ? <SettingsSection
             title="Notifications"
             description="Optional local notifications for daily-life reminders on this device."
           >
@@ -2787,9 +2871,9 @@ export function SettingsScreen() {
                 ) : null}
               </View>
             )}
-          </SettingsSection>
+          </SettingsSection> : null}
 
-          <SettingsSection
+          {view === 'privacy' ? <SettingsSection
             title="Privacy & Data"
             description="Export what is stored locally or remove device and cloud data in smaller, safer pieces."
           >
@@ -2805,7 +2889,7 @@ export function SettingsScreen() {
                 <View style={styles.deleteIntro}>
                   <Text style={styles.cardTitle}>Export local data</Text>
                   <Text style={styles.helperText}>
-                    Download a JSON copy of your local settings and saved records. Images and raw uploads are not included.
+                    Download a copy of your local settings and saved records. Images and original uploads are not included.
                   </Text>
                 </View>
                 <AppButton
@@ -2948,7 +3032,7 @@ export function SettingsScreen() {
                 <View style={styles.deleteIntro}>
                   <Text style={styles.cardTitle}>Delete all account data</Text>
                   <Text style={styles.helperText}>
-                    TODO: full account deletion is not implemented yet. When available, this will remove the account and all related cloud data.
+                    Full account deletion is not available yet. When it is ready, it will remove the account and related cloud data.
                   </Text>
                 </View>
                 <AppButton variant="outline" fullWidth disabled>
@@ -2956,7 +3040,7 @@ export function SettingsScreen() {
                 </AppButton>
               </View>
             </AppCard>
-          </SettingsSection>
+          </SettingsSection> : null}
         </>
       ) : null}
     </ScreenContainer>
@@ -2971,6 +3055,17 @@ const styles = StyleSheet.create({
   },
   titleBlock: {
     gap: Spacing.xs,
+  },
+  backLink: {
+    minHeight: 44,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
+  },
+  backLinkText: {
+    color: Colors.light.primary,
+    fontSize: FontSize.md,
+    lineHeight: 21,
+    fontWeight: '600',
   },
   screenTitle: {
     color: Colors.light.textPrimary,
@@ -3024,6 +3119,47 @@ const styles = StyleSheet.create({
   },
   settingsCard: {
     gap: Spacing.lg,
+  },
+  settingsLinkRow: {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.light.border,
+  },
+  settingsLinkCopy: {
+    flex: 1,
+    gap: Spacing.xs,
+  },
+  settingsLinkTitle: {
+    color: Colors.light.textPrimary,
+    fontSize: FontSize.md,
+    lineHeight: 21,
+    fontWeight: '600',
+  },
+  settingsLinkDescription: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+  },
+  settingsLinkValueWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  settingsLinkValue: {
+    color: Colors.light.primary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+    fontWeight: '600',
+  },
+  settingsLinkChevron: {
+    color: Colors.light.disabledText,
+    fontSize: 24,
+    lineHeight: 24,
   },
   aiHistoryStatsRow: {
     flexDirection: 'row',

@@ -156,7 +156,7 @@ export async function createAndroidNotificationChannel() {
 
   return Notifications.setNotificationChannelAsync(LOCAL_REMINDERS_CHANNEL_ID, {
     name: 'Japan Daily Buddy reminders',
-    description: 'Local reminders for Japan Daily Buddy MVP tasks.',
+    description: 'Local reminders for Japan Daily Buddy tasks.',
     importance: Notifications.AndroidImportance.DEFAULT,
   });
 }

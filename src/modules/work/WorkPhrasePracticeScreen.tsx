@@ -25,11 +25,12 @@ import {
 import { copyPhraseToClipboard } from '@/services/phraseClipboard';
 import type { WorkJobType, WorkPhrase, WorkPhraseCategory } from '@/modules/work/work.types';
 import { AI_USAGE_LIMIT_REACHED_MESSAGE } from '@/constants/aiUsage';
+import { COPY } from '@/constants/copy';
+import { toFriendlyErrorMessage } from '@/utils/friendlyMessages';
 
 const DISCLAIMER =
   'These are sample workplace phrases. Actual wording may depend on your job, manager, and workplace situation.';
-const GEMINI_CONFIRMATION_MESSAGE =
-  'This will send your work phrase request to Gemini AI. Please avoid sharing sensitive workplace or personal information.';
+const GEMINI_CONFIRMATION_MESSAGE = COPY.ai.confirmationText;
 
 const CATEGORY_LABELS: Record<WorkPhraseCategory, string> = {
   greetings: 'Greetings',
@@ -168,7 +169,7 @@ export function WorkPhrasePracticeScreen() {
 
   const handleGenerateGemini = async () => {
     if (!realAiEnabled || !geminiBackendAvailable) {
-      setGeminiError('Gemini AI is not enabled in settings or not configured in this build yet.');
+      setGeminiError(COPY.ai.unavailable);
       return;
     }
 
@@ -192,7 +193,7 @@ export function WorkPhrasePracticeScreen() {
     }
 
     if (!(await isGeminiNetworkAvailable())) {
-      setGeminiError('You appear to be offline. Please reconnect and try again, or use mock mode.');
+      setGeminiError(COPY.ai.offline);
       return;
     }
 
@@ -212,7 +213,7 @@ export function WorkPhrasePracticeScreen() {
       setShowMeaning(false);
       const usageUpdated = await incrementTextUsage();
       if (!usageUpdated) {
-        setGeminiError('Gemini AI usage could not be updated. Please try again.');
+        setGeminiError('Your phrase is ready, but usage information could not be updated. Please try again later.');
       }
       void addAiHistoryItem({
         sourceModule: 'work',
@@ -227,9 +228,7 @@ export function WorkPhrasePracticeScreen() {
     } catch (caughtError) {
       setStatus('idle');
       setGeminiError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : 'Gemini AI could not generate a work phrase right now.',
+        toFriendlyErrorMessage(caughtError, 'Gemini AI could not create this work phrase. Please try again or use mock mode.'),
       );
     }
   };
@@ -448,7 +447,7 @@ export function WorkPhrasePracticeScreen() {
         ) : (
           <InfoBanner
             title="Gemini AI is off"
-            description="Turn on Gemini AI in Settings to use the online helper. Mock mode stays the default."
+            description="Mock mode stays on your device. Turn on Gemini AI only when you want optional online help."
           />
         )}
       </View>
@@ -467,7 +466,7 @@ export function WorkPhrasePracticeScreen() {
             <View style={styles.practiceHeader}>
               <Text style={styles.cardEyebrow}>
                 {analysisSource === 'gemini'
-                  ? 'Gemini AI result'
+                  ? COPY.ai.geminiResult
                   : `${CATEGORY_LABELS[practicePhrase.category]} • ${JOB_TYPE_LABELS[practicePhrase.jobType]}`}
               </Text>
               <Text style={styles.cardTitle}>{activePracticePhrase.situation}</Text>
@@ -540,7 +539,7 @@ export function WorkPhrasePracticeScreen() {
 
       <View style={styles.section}>
         <SectionHeader
-          title={analysisSource === 'gemini' ? 'Gemini AI result' : 'Mock result'}
+          title={analysisSource === 'gemini' ? COPY.ai.geminiResult : COPY.ai.mockResult}
           description={
             analysisSource === 'gemini'
               ? 'This came from Gemini after confirmation.'

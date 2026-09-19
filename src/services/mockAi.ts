@@ -1,6 +1,7 @@
 import { MOCK_CLINIC_PHRASES } from '@/data/mockClinicPhrases';
 import { MOCK_CONVERSATION_PHRASES } from '@/data/mockConversationPhrases';
 import { MOCK_GROCERY_LABELS } from '@/data/mockGroceryLabels';
+import { COPY, COPY_TAGLISH } from '@/constants/copy';
 import type {
   ClinicPhrase,
   MockClinicPhraseRequest,
@@ -31,10 +32,8 @@ function createSearchText(...values: string[]) {
   return values.join(' ').trim().toLowerCase();
 }
 
-const DOCUMENT_DISCLAIMER =
-  'This is only a guide. For legal, immigration, medical, or financial matters, confirm with the proper office or professional.';
-const GROCERY_DISCLAIMER =
-  'This is only a guide. For serious allergies or medical dietary needs, confirm with the product label, store staff, or a professional.';
+const DOCUMENT_DISCLAIMER = COPY.disclaimers.document;
+const GROCERY_DISCLAIMER = COPY.disclaimers.grocery;
 
 export function mockGenerateClinicPhrase(
   request: MockClinicPhraseRequest,
@@ -309,7 +308,7 @@ function getDocumentWarnings(
   }
 
   if (documentType === 'clinic') {
-    warnings.push(isTaglish ? 'Medical guide lang ito. Confirm sa clinic staff.' : 'This is only medical language guidance. Confirm with clinic staff.');
+    warnings.push(isTaglish ? COPY_TAGLISH.clinicDisclaimer : COPY.disclaimers.clinic);
   }
 
   if (documentType === 'cityHall') {
@@ -322,7 +321,7 @@ function getDocumentWarnings(
 
   return warnings.length
     ? warnings
-    : [isTaglish ? 'Mock result lang ito, hindi official translation.' : 'This is a mock result, not an official translation.'];
+    : [isTaglish ? 'Mock result lang ito, hindi official translation.' : 'Mock result ito, hindi official translation.'];
 }
 
 function getDocumentKeywordFields(text: string): DocumentImportantField[] {

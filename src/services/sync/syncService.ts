@@ -1,4 +1,5 @@
 import { STORAGE_KEYS } from '@/constants/storageKeys';
+import { COPY } from '@/constants/copy';
 import { supabase } from '@/services/supabase/supabaseClient';
 import { readStoredValue, writeStoredValue } from '@/services/storage/storage';
 import { normalizeAiSettings } from '@/types/ai';
@@ -44,7 +45,7 @@ type SyncStatus = {
 };
 
 const CLOUD_SYNC_NOTICE =
-  'Cloud backup is optional. Only selected profile and settings data are synced in this MVP.';
+  'Cloud backup is optional. Only selected profile and settings data are backed up.';
 
 async function getCurrentUser() {
   if (!supabase) return null;
@@ -132,9 +133,9 @@ export async function disableCloudSync() {
 }
 
 export async function syncProfileToCloud() {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync profile data.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const syncSettings = await readCloudSyncSettings();
   if (!syncSettings.enabled) return { ok: false, error: 'Cloud backup is off.' };
@@ -159,9 +160,9 @@ export async function syncProfileToCloud() {
 }
 
 export async function syncSettingsToCloud() {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync settings.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const syncSettings = await readCloudSyncSettings();
   if (!syncSettings.enabled) return { ok: false, error: 'Cloud backup is off.' };
@@ -204,7 +205,7 @@ export async function syncSettingsToCloud() {
 }
 
 export async function pullSettingsFromCloud() {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: 'Sign in to restore settings.' };
 

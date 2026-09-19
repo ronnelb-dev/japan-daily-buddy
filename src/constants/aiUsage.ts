@@ -4,4 +4,4 @@ export const AI_USAGE_LIMITS = {
 } as const;
 
 export const AI_USAGE_LIMIT_REACHED_MESSAGE =
-  "You’ve reached today’s Gemini AI limit for this MVP. You can still use mock mode or try again tomorrow.";
+  "You’ve reached today’s Gemini AI limit. You can still use mock mode or try again tomorrow.";

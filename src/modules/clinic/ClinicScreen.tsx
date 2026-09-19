@@ -26,11 +26,11 @@ import {
 import { mockGenerateClinicPhrase, mockSearchClinicPhrases } from '@/services/mockAi';
 import { copyPhraseToClipboard } from '@/services/phraseClipboard';
 import { AI_USAGE_LIMIT_REACHED_MESSAGE } from '@/constants/aiUsage';
+import { COPY } from '@/constants/copy';
+import { toFriendlyErrorMessage } from '@/utils/friendlyMessages';
 
-const DISCLAIMER =
-  'This is only a language guide and not medical advice. For urgent or serious symptoms, call emergency services or visit a medical professional.';
-const GEMINI_CONFIRMATION_MESSAGE =
-  'This will send your clinic phrase request to Gemini AI. Please avoid sharing sensitive medical information unless you are comfortable.';
+const DISCLAIMER = COPY.disclaimers.clinic;
+const GEMINI_CONFIRMATION_MESSAGE = COPY.ai.confirmationText;
 
 const CATEGORY_LABELS: Record<ClinicPhraseCategory, string> = {
   symptoms: 'Symptoms',
@@ -111,7 +111,7 @@ export function ClinicScreen() {
 
   const handleGenerateGemini = async () => {
     if (!realAiEnabled || !geminiBackendAvailable) {
-      setGeminiError('Gemini AI is not enabled in settings or not configured in this build yet.');
+      setGeminiError(COPY.ai.unavailable);
       return;
     }
 
@@ -137,7 +137,7 @@ export function ClinicScreen() {
     }
 
     if (!(await isGeminiNetworkAvailable())) {
-      setGeminiError('You appear to be offline. Please reconnect and try again, or use mock mode.');
+      setGeminiError(COPY.ai.offline);
       return;
     }
 
@@ -155,7 +155,7 @@ export function ClinicScreen() {
       setAnalysisSource('gemini');
       const usageUpdated = await incrementTextUsage();
       if (!usageUpdated) {
-        setGeminiError('Gemini AI usage could not be updated. Please try again.');
+        setGeminiError('Your phrase is ready, but usage information could not be updated. Please try again later.');
       }
       void addAiHistoryItem({
         sourceModule: 'clinic',
@@ -170,9 +170,7 @@ export function ClinicScreen() {
     } catch (caughtError) {
       setStatus('idle');
       setGeminiError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : 'Gemini AI could not generate a clinic phrase right now.',
+        toFriendlyErrorMessage(caughtError, 'Gemini AI could not create this clinic phrase. Please try again or use mock mode.'),
       );
     }
   };
@@ -316,13 +314,13 @@ export function ClinicScreen() {
 
       <View style={styles.section}>
         <SectionHeader
-          title={analysisSource === 'gemini' ? 'Gemini AI result' : 'Mock result'}
+          title={analysisSource === 'gemini' ? COPY.ai.geminiResult : COPY.ai.mockResult}
           description={
             analysisSource === 'gemini'
               ? 'This came from Gemini after confirmation.'
               : beginnerMode
                 ? 'Prepared locally and ready for a calmer AI replacement later.'
-                : 'Prepared now so real AI can replace this mock response later.'
+                : 'Prepared for optional Gemini AI help later.'
           }
         />
         {analysisSource === 'gemini' && geminiResult ? (

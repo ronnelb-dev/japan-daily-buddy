@@ -1,6 +1,7 @@
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import { type SavedGroceryScan } from '@/modules/grocery/grocery.types';
 import { supabase } from '@/services/supabase/supabaseClient';
+import { COPY } from '@/constants/copy';
 import { readStoredValue, writeStoredValue } from '@/services/storage/storage';
 import { normalizeCloudSyncSettings, type CloudSyncSettings } from '@/types/cloudSync';
 
@@ -261,9 +262,9 @@ export async function getLastGroceryScanSyncAt() {
 }
 
 export async function softDeleteCloudGroceryScan(scanId: string): Promise<GroceryScanSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync grocery scans.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const now = new Date().toISOString();
   const { error } = await supabase
@@ -277,7 +278,7 @@ export async function softDeleteCloudGroceryScan(scanId: string): Promise<Grocer
 }
 
 export async function deleteCloudGroceryScans(): Promise<GroceryScanSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: 'Sign in to delete cloud grocery scans.' };
 
@@ -291,9 +292,9 @@ export async function deleteCloudGroceryScans(): Promise<GroceryScanSyncResult> 
 }
 
 export async function syncGroceryScansToCloud(): Promise<GroceryScanSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync grocery scans.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const settings = await readCloudSyncSettings();
   if (!isGroceryScanSyncEnabled(settings)) {
@@ -333,9 +334,9 @@ export async function syncGroceryScansToCloud(): Promise<GroceryScanSyncResult> 
 }
 
 export async function pullGroceryScansFromCloud(): Promise<GroceryScanSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync grocery scans.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const settings = await readCloudSyncSettings();
   if (!isGroceryScanSyncEnabled(settings)) {

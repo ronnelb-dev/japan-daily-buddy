@@ -15,7 +15,7 @@ export function AppCard({ children, style, ...props }: AppCardProps) {
 
 const styles = StyleSheet.create({
   card: {
-    padding: Spacing.xl,
+    padding: Spacing.lg,
     backgroundColor: Colors.light.card,
     borderWidth: 1,
     borderColor: Colors.light.border,

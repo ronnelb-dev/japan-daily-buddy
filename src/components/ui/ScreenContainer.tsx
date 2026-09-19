@@ -65,7 +65,8 @@ const styles = StyleSheet.create({
   },
   padded: {
     paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.lg,
+    paddingTop: Spacing.lg,
+    paddingBottom: Spacing.xxl + 80,
   },
   staticContent: {
     flex: 1,

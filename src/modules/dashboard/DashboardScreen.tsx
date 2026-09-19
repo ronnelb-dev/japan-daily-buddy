@@ -11,6 +11,7 @@ import { InfoBanner } from '@/components/ui/InfoBanner';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
+import { COPY } from '@/constants/copy';
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import { MOCK_DASHBOARD_DATA } from '@/data/mockDashboard';
 import { MOCK_MOVE_IN_TASKS } from '@/data/mockMoveInTasks';
@@ -103,6 +104,10 @@ const icons = {
     name: { ios: 'house.fill', android: 'home', web: 'home' },
     fallback: '住',
   },
+  saved: {
+    name: { ios: 'bookmark.fill', android: 'bookmark', web: 'bookmark' },
+    fallback: '★',
+  },
 } satisfies Record<string, DashboardIcon>;
 
 const DASHBOARD_TOOL_ROUTES: Record<string, Href> = {
@@ -171,6 +176,14 @@ export function DashboardScreen() {
     reminderSettings.emergencyBagReminderEnabled ||
     reminderSettings.weeklyExpenseReviewEnabled;
   const beginnerMode = storedProfile?.beginnerMode ?? true;
+  const quickHelpers = [...data.commonTools].sort((left, right) => {
+    const leftReady = DASHBOARD_TOOL_ROUTES[left.id] ? 1 : 0;
+    const rightReady = DASHBOARD_TOOL_ROUTES[right.id] ? 1 : 0;
+    return rightReady - leftReady;
+  });
+  const visibleQuickHelpers = beginnerMode
+    ? quickHelpers.filter((tool) => Boolean(DASHBOARD_TOOL_ROUTES[tool.id]))
+    : quickHelpers;
 
   useFocusEffect(
     useCallback(() => {
@@ -194,15 +207,6 @@ export function DashboardScreen() {
     : areRemindersEnabled
       ? 'Local reminders are on'
       : 'Local reminders are off';
-  const reminderStatusDescription = reminderSettingsError
-    ? 'We could not load your reminder settings right now.'
-    : areRemindersEnabled
-      ? beginnerMode
-        ? 'Gentle nudges stay on this device and keep the day simple.'
-        : 'Gentle nudges stay on this device and help you keep the day calm.'
-      : beginnerMode
-        ? 'Turn them on when you want simple help for trash, expenses, or move-in tasks.'
-        : 'Turn them on when you want simple nudges for trash, expenses, or move-in tasks.';
 
   return (
     <ScreenContainer contentContainerStyle={styles.screenContent}>
@@ -231,13 +235,13 @@ export function DashboardScreen() {
         </View>
       </View>
 
-      <AppCard style={styles.primarySignalCard}>
+      <AppCard style={styles.nextUpCard}>
         <View style={styles.cardHeading}>
           <View style={[styles.iconTile, styles.trashIcon]}>
             <DashboardSymbol icon={icons.trash} color={Colors.light.warning} />
           </View>
           <View style={styles.cardHeadingCopy}>
-            <Text style={styles.cardEyebrow}>Most urgent</Text>
+            <Text style={styles.cardEyebrow}>Next up</Text>
             <Text style={styles.cardTitle}>Trash reminder</Text>
           </View>
         </View>
@@ -250,12 +254,11 @@ export function DashboardScreen() {
 
         {!selectedGarbageLocation ? (
           <EmptyState
-            title="Set your ward to see sample trash reminders."
+            title="Set your ward to see the next collection."
             description="A city or ward makes the next collection day easier to scan."
             action={
               <AppButton
                 fullWidth
-                variant="outline"
                 onPress={() => router.push('/garbage')}
                 accessibilityHint="Opens the Garbage Helper to set a sample location">
                 Set location
@@ -271,7 +274,7 @@ export function DashboardScreen() {
               variant="warning"
               icon={<DashboardSymbol icon={icons.trash} color={Colors.light.warning} />}
               title={formatDashboardGarbageLocation(selectedGarbageLocation)}
-              description="No sample trash rules found yet for this location."
+              description="No sample collection rules are available for this location yet. Check with your city or ward office."
             />
             <AppButton
               variant="outline"
@@ -297,47 +300,64 @@ export function DashboardScreen() {
                 Example items: {garbageReminder.rule.exampleItems.slice(0, 4).join(', ')}
               </Text>
             </View>
-            <AppButton
-              variant="outline"
-              onPress={() => router.push('/garbage')}
-              accessibilityHint="Opens the Garbage Helper with sample sorting and collection rules">
-              View trash guide
-            </AppButton>
+            <View style={styles.nextUpFooter}>
+              <Text style={styles.cardDescription}>{reminderStatusLabel}</Text>
+              <AppButton
+                variant="outline"
+                onPress={() => router.push('/garbage')}
+                accessibilityHint="Opens the Garbage Helper with sample sorting and collection rules">
+                View trash guide
+              </AppButton>
+            </View>
           </>
         ) : null}
-      </AppCard>
-
-      <AppCard style={styles.reminderStatusCard}>
-        <View style={styles.cardHeading}>
-          <View style={[styles.iconTile, styles.reminderIcon]}>
-            <DashboardSymbol icon={icons.calendar} color={Colors.light.primary} />
-          </View>
-          <View style={styles.cardHeadingCopy}>
-            <Text style={styles.cardEyebrow}>Reminder status</Text>
-            <Text style={styles.cardTitle}>{reminderStatusLabel}</Text>
-          </View>
-        </View>
-        <Text style={styles.cardDescription}>{reminderStatusDescription}</Text>
-        <AppButton
-          variant="outline"
-          fullWidth
-          onPress={() => router.push('/settings')}
-          accessibilityHint="Opens Settings to manage local reminders">
-          Manage reminders
-        </AppButton>
       </AppCard>
 
       <View style={styles.section}>
         <SectionHeader
           title="Today summary"
-          description={
-            beginnerMode
-              ? 'Short, calm updates for today.'
-              : 'A few useful updates for keeping the day on track.'
-          }
+          description={beginnerMode ? 'A few calm updates for today.' : 'Keep the day on track.'}
         />
+        <View style={styles.glanceGrid}>
+          <AppCard style={styles.glanceCard}>
+            <DashboardSymbol icon={icons.expense} color={Colors.light.success} size={20} />
+            <Text style={styles.glanceLabel}>This week</Text>
+            <Text style={styles.glanceValue}>{formatYen(weeklyExpenseTotal)}</Text>
+            <AppButton
+              variant="outline"
+              onPress={() => router.push('/expenses')}
+              accessibilityHint="Opens the Japan Expense Tracker">
+              {hasExpenses ? 'View expenses' : 'Add expense'}
+            </AppButton>
+          </AppCard>
 
-        <View style={styles.detailsStack}>
+          <AppCard style={styles.glanceCard}>
+            <DashboardSymbol icon={icons.saved} color={Colors.light.primary} size={20} />
+            <Text style={styles.glanceLabel}>Saved help</Text>
+            <Text style={styles.glanceValue}>Ready</Text>
+            <AppButton
+              variant="outline"
+              onPress={() => router.push('/saved')}
+              accessibilityHint="Opens saved phrases and helper results">
+              Open Saved
+            </AppButton>
+          </AppCard>
+
+          <AppCard style={styles.glanceCard}>
+            <DashboardSymbol icon={icons.calendar} color={Colors.light.primary} size={20} />
+            <Text style={styles.glanceLabel}>Reminders</Text>
+            <Text style={styles.glanceValue}>{areRemindersEnabled ? 'On' : 'Off'}</Text>
+            <AppButton
+              variant="outline"
+              onPress={() => router.push('/settings')}
+              accessibilityHint="Opens Settings to manage local reminders">
+              Manage
+            </AppButton>
+          </AppCard>
+        </View>
+
+        {beginnerMode ? null : (
+          <View style={styles.detailsStack}>
           <AppCard style={styles.detailCard}>
             <View style={styles.cardHeading}>
               <View style={[styles.iconTile, styles.expenseIcon]}>
@@ -358,7 +378,7 @@ export function DashboardScreen() {
             {!isLoadingExpenses && !hasExpenses ? (
               <EmptyState
                 title="No expenses yet."
-                description="Start with one small purchase so the pattern is easy to keep."
+                description={COPY.empty.expenses}
                 action={
                   <AppButton
                     fullWidth
@@ -434,31 +454,8 @@ export function DashboardScreen() {
               Open checklist
             </AppButton>
           </AppCard>
-
-          {data.savedAddress ? (
-            <AppCard style={styles.detailCard}>
-              <View style={styles.cardHeading}>
-                <View style={[styles.iconTile, styles.addressIcon]}>
-                  <DashboardSymbol icon={icons.address} color={Colors.light.primary} />
-                </View>
-                <View style={styles.cardHeadingCopy}>
-                  <Text style={styles.cardEyebrow}>Saved address</Text>
-                  <Text style={styles.cardTitle}>{data.savedAddress.label}</Text>
-                </View>
-              </View>
-              <Text selectable style={styles.addressText}>
-                {data.savedAddress.formattedAddress}
-              </Text>
-              <AppButton
-                variant="outline"
-                disabled
-                fullWidth
-                accessibilityHint="Address Formatter is coming soon">
-                Coming soon
-              </AppButton>
-            </AppCard>
-          ) : null}
-        </View>
+          </View>
+        )}
       </View>
 
       <View style={styles.section}>
@@ -471,7 +468,7 @@ export function DashboardScreen() {
           }
         />
         <View style={styles.toolGrid}>
-          {data.commonTools.map((tool) => {
+          {visibleQuickHelpers.map((tool) => {
             const route = DASHBOARD_TOOL_ROUTES[tool.id];
             const isReadyTool = Boolean(route);
 
@@ -492,10 +489,6 @@ export function DashboardScreen() {
         </View>
       </View>
 
-      <InfoBanner
-        title="Local-first MVP"
-        description="These dashboard details are sample local data for now. Nothing is sent to a server."
-      />
     </ScreenContainer>
   );
 }
@@ -575,8 +568,38 @@ const styles = StyleSheet.create({
   primarySignalCard: {
     gap: Spacing.md,
   },
+  nextUpCard: {
+    gap: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.light.softYellow,
+  },
+  nextUpFooter: {
+    gap: Spacing.sm,
+  },
   section: {
     gap: Spacing.md,
+  },
+  glanceGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.md,
+  },
+  glanceCard: {
+    flexGrow: 1,
+    flexBasis: 150,
+    gap: Spacing.sm,
+  },
+  glanceLabel: {
+    color: Colors.light.textSecondary,
+    fontSize: FontSize.sm,
+    lineHeight: 19,
+    fontWeight: '600',
+  },
+  glanceValue: {
+    color: Colors.light.textPrimary,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '700',
   },
   statCard: {
     flexGrow: 1,

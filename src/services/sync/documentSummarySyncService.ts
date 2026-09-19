@@ -1,6 +1,7 @@
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import { type SavedDocumentSummary } from '@/modules/document/document.types';
 import { supabase } from '@/services/supabase/supabaseClient';
+import { COPY } from '@/constants/copy';
 import { readStoredValue, writeStoredValue } from '@/services/storage/storage';
 import { normalizeCloudSyncSettings, type CloudSyncSettings } from '@/types/cloudSync';
 
@@ -229,9 +230,9 @@ export async function getLastDocumentSummarySyncAt() {
 export async function softDeleteCloudDocumentSummary(
   summaryId: string,
 ): Promise<DocumentSummarySyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync document summaries.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const now = new Date().toISOString();
   const { error } = await supabase
@@ -245,7 +246,7 @@ export async function softDeleteCloudDocumentSummary(
 }
 
 export async function deleteCloudDocumentSummaries(): Promise<DocumentSummarySyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: 'Sign in to delete cloud document summaries.' };
 
@@ -259,9 +260,9 @@ export async function deleteCloudDocumentSummaries(): Promise<DocumentSummarySyn
 }
 
 export async function syncDocumentSummariesToCloud(): Promise<DocumentSummarySyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync document summaries.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const settings = await readCloudSyncSettings();
   if (!isDocumentSummarySyncEnabled(settings)) {
@@ -301,9 +302,9 @@ export async function syncDocumentSummariesToCloud(): Promise<DocumentSummarySyn
 }
 
 export async function pullDocumentSummariesFromCloud(): Promise<DocumentSummarySyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync document summaries.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const settings = await readCloudSyncSettings();
   if (!isDocumentSummarySyncEnabled(settings)) {

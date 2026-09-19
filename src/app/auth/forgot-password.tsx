@@ -44,7 +44,7 @@ export default function ForgotPasswordScreen() {
     <ScreenContainer contentContainerStyle={styles.content}>
       <SectionHeader
         title="Forgot password"
-        description="Send a reset email if you already use Supabase Auth on this MVP."
+        description="Send a reset email if you already have an account."
       />
 
       <AppCard style={styles.card}>
@@ -73,7 +73,7 @@ export default function ForgotPasswordScreen() {
       </AppCard>
 
       <Text style={styles.helperText}>
-        Reset links are optional for MVP and do not affect any local data on your device.
+        Reset links are optional and do not affect any local data on your device.
       </Text>
     </ScreenContainer>
   );

@@ -57,8 +57,8 @@ export default function SignInScreen() {
         {!authAvailable ? (
           <InfoBanner
             variant="warning"
-            title="Auth not configured"
-            description="Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to enable login."
+            title="Sign-in is unavailable"
+            description="Online sign-in is not available in this build yet. You can continue using guest mode."
           />
         ) : null}
 

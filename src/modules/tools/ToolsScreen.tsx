@@ -6,6 +6,7 @@ import { ModuleCard } from '@/components/modules/ModuleCard';
 import { InfoBanner } from '@/components/ui/InfoBanner';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { SectionHeader } from '@/components/ui/SectionHeader';
+import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
 import type { DashboardIcon } from '@/modules/dashboard/dashboard.types';
 
@@ -218,7 +219,12 @@ function ToolSectionCard({ section }: { section: ToolSection }) {
               title={tool.title}
               description={tool.description}
               icon={<ToolSymbol icon={tool.icon} />}
-              badge={<Text style={styles.badgeText}>{isReady ? 'Ready' : 'Coming soon'}</Text>}
+              badge={
+                <StatusBadge
+                  label={isReady ? 'Ready' : 'Coming soon'}
+                  tone={isReady ? 'success' : 'neutral'}
+                />
+              }
               disabled={!isReady}
               accessibilityHint={isReady ? `Opens ${tool.title}` : `${tool.title} is coming soon`}
               style={cardStyle}
@@ -299,12 +305,6 @@ const styles = StyleSheet.create({
   },
   comingSoonCard: {
     opacity: 0.82,
-  },
-  badgeText: {
-    color: Colors.light.textPrimary,
-    fontSize: FontSize.xs,
-    lineHeight: 16,
-    fontWeight: '700',
   },
   symbolFallback: {
     fontSize: FontSize.lg,

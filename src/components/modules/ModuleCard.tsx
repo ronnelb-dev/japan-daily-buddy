@@ -58,7 +58,7 @@ export function ModuleCard({
 
 const styles = StyleSheet.create({
   card: {
-    minHeight: 148,
+    minHeight: 136,
     padding: Spacing.lg,
     justifyContent: 'space-between',
     gap: Spacing.lg,

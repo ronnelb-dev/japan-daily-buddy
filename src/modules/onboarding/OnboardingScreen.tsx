@@ -9,6 +9,7 @@ import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
+import { COPY } from '@/constants/copy';
 import { useOnboarding } from '@/hooks/useOnboarding';
 import { useStoredState } from '@/hooks/useStoredState';
 import type { LanguagePreference, UserProfile } from '@/types/user';
@@ -153,13 +154,13 @@ export function OnboardingScreen() {
           <AppCard style={styles.heroCard}>
             <Text style={styles.heroTitle}>Everyday life in Japan, one small step at a time.</Text>
             <Text style={styles.bodyText}>
-              Friendly, practical help for the things you need today — without making the app feel
-              like another task to manage.
+              Friendly, practical help for everyday life in Japan — from Japanese phrases to trash,
+              spending, documents, and getting settled.
             </Text>
             <View style={styles.featureList}>
               <FeatureRow icon="🗑" title="Daily life" description="Trash, expenses, moving in, and safety." />
               <FeatureRow icon="あ" title="Japanese help" description="Simple phrases, forms, and labels." />
-              <FeatureRow icon="📷" title="Scan help" description="Scan documents and labels." />
+              <FeatureRow icon="📷" title="Scan help" description="Understand documents and grocery labels." />
             </View>
           </AppCard>
         );
@@ -200,15 +201,20 @@ export function OnboardingScreen() {
             <Text style={styles.stepKicker}>Privacy first</Text>
             <Text style={styles.stepTitle}>You stay in control of your information.</Text>
             <Text style={styles.bodyText}>
-              You can use the app without an account. Your local data stays on this device unless
-              you choose a backup option.
+              You can start without signing in. Your information stays on this device unless you
+              choose an online backup option.
             </Text>
             <View style={styles.featureList}>
-              <FeatureRow icon="🔒" title="Guest mode" description="No sign-in is required to get started." />
-              <FeatureRow icon="📱" title="Local by default" description="Your profile and saved items stay on-device." />
-              <FeatureRow icon="☁" title="Optional backup" description="Cloud and Gemini features ask for your choice first." />
+              <FeatureRow icon="🔒" title="Guest mode" description={COPY.privacy.guestMode} />
+              <FeatureRow icon="📱" title="Local by default" description={COPY.privacy.localDefault} />
+              <FeatureRow icon="☁" title="Optional online help" description="Gemini AI and cloud backup are optional and ask for your choice first." />
+              <FeatureRow icon="◎" title="Sensitive backup" description={COPY.privacy.sensitiveDefault} />
             </View>
-            <InfoBanner variant="warning" title="Your choice, your pace" description="Privacy controls are always available in Settings." />
+            <InfoBanner
+              variant="warning"
+              title="Your choice, your pace"
+              description="You can change these choices later in Settings."
+            />
           </AppCard>
         );
       case 4:

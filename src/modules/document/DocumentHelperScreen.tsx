@@ -20,6 +20,8 @@ import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
 import { AI_USAGE_LIMIT_REACHED_MESSAGE } from '@/constants/aiUsage';
+import { COPY } from '@/constants/copy';
+import { toFriendlyErrorMessage } from '@/utils/friendlyMessages';
 import { useAiSettings } from '@/hooks/useAiSettings';
 import { useAiHistory } from '@/hooks/useAiHistory';
 import { useAiUsageLimits } from '@/hooks/useAiUsageLimits';
@@ -42,16 +44,12 @@ import { mockTranslateDocument } from '@/services/mockAi';
 import { extractTextFromImage } from '@/services/ocr/ocrService';
 import type { OcrResult } from '@/services/ocr/ocr.types';
 
-const PRIVACY_MESSAGE =
-  'Mock mode stays on device. Real Gemini analysis only sends pasted text or a selected image after confirmation, and saved summaries stay local unless cloud sync is added later.';
-const IMAGE_PRIVACY_MESSAGE =
-  'Images stay on your device in mock OCR mode. If you use Gemini image analysis, the selected image is sent online only after confirmation.';
+const PRIVACY_MESSAGE = `${COPY.privacy.mockMode} Gemini AI is optional and sends text online only after you confirm.`;
+const IMAGE_PRIVACY_MESSAGE = `${COPY.privacy.mockMode} ${COPY.privacy.imageOnline}`;
 const DOCUMENT_IMAGE_OCR_NOTE =
-  'Mock OCR is still available. If you select a photo and use mock mode, Japan Daily Buddy will create sample extracted Japanese text locally.';
-const GEMINI_CONFIRMATION_MESSAGE =
-  'This will send only your pasted Japanese text to Gemini AI for analysis. Please do not include sensitive information unless you are comfortable.';
-const GEMINI_IMAGE_CONFIRMATION_MESSAGE =
-  'This will send your selected document image to Gemini AI for analysis. Please avoid uploading sensitive documents unless you are comfortable.';
+  'Sample photo reading is available. In mock mode, Japan Daily Buddy creates sample Japanese text on your device.';
+const GEMINI_CONFIRMATION_MESSAGE = COPY.ai.confirmationText;
+const GEMINI_IMAGE_CONFIRMATION_MESSAGE = COPY.ai.confirmationImage;
 
 const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   cityHall: 'City hall',
@@ -145,7 +143,7 @@ export function DocumentHelperScreen() {
         sourceText = nextOcrResult.extractedText;
       } catch {
         setStatus('idle');
-        setOcrError('Mock OCR could not read this image. Please try again or paste text manually.');
+        setOcrError('This photo could not be read. Please try again or paste the text manually.');
         return;
       }
     }
@@ -188,9 +186,7 @@ export function DocumentHelperScreen() {
 
   const handleGenerateGemini = async () => {
     if (!geminiBackendAvailable) {
-      setGeminiError(
-        'Gemini AI is not configured in this build yet. Use mock mode, or set EXPO_PUBLIC_AI_BACKEND_URL / EXPO_PUBLIC_SUPABASE_FUNCTIONS_URL and restart.',
-      );
+        setGeminiError(COPY.ai.unavailable);
       return;
     }
 
@@ -216,7 +212,7 @@ export function DocumentHelperScreen() {
     }
 
     if (!(await isGeminiNetworkAvailable())) {
-      setGeminiError('You appear to be offline. Please reconnect and try again, or use mock mode.');
+      setGeminiError(COPY.ai.offline);
       return;
     }
 
@@ -233,7 +229,7 @@ export function DocumentHelperScreen() {
       setAnalysisSource('gemini-text');
       const didCount = await incrementTextUsage();
       if (!didCount) {
-        setGeminiError('Gemini AI usage could not be updated. Please try again.');
+        setGeminiError('Your result is ready, but usage information could not be updated. Please try again later.');
       }
       void addAiHistoryItem({
         sourceModule: 'document',
@@ -248,9 +244,7 @@ export function DocumentHelperScreen() {
     } catch (caughtError) {
       setStatus('idle');
       setGeminiError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : 'Gemini AI could not analyze this document right now.',
+        toFriendlyErrorMessage(caughtError, 'Gemini AI could not analyze this document. Please try again or use mock mode.'),
       );
     }
   };
@@ -258,7 +252,7 @@ export function DocumentHelperScreen() {
   const handleGenerateGeminiImage = async () => {
     if (!realAiEnabled || !geminiBackendAvailable) {
       setGeminiError(
-        'Gemini AI is not enabled in settings or not configured in this build yet.',
+        COPY.ai.unavailable,
       );
       return;
     }
@@ -289,7 +283,7 @@ export function DocumentHelperScreen() {
     }
 
     if (!(await isGeminiNetworkAvailable())) {
-      setGeminiError('You appear to be offline. Please reconnect and try again, or use mock mode.');
+      setGeminiError(COPY.ai.offline);
       return;
     }
 
@@ -323,9 +317,7 @@ export function DocumentHelperScreen() {
     } catch (caughtError) {
       setStatus('idle');
       setGeminiError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : 'Gemini AI could not analyze this document image right now.',
+        toFriendlyErrorMessage(caughtError, 'Gemini AI could not analyze this document image. Please try again or use mock mode.'),
       );
     }
   };
@@ -496,7 +488,7 @@ export function DocumentHelperScreen() {
       </View>
 
       <InfoBanner
-        title={beginnerMode ? 'Private mock MVP' : 'Private mock MVP'}
+        title="Private mock mode"
         description={
           beginnerMode
             ? 'Mock mode stays on your device. You can add online AI later if you want.'
@@ -508,7 +500,7 @@ export function DocumentHelperScreen() {
 
       {mediaError ? <InfoBanner variant="warning" title="Photo input problem" description={mediaError} /> : null}
 
-      {ocrError ? <InfoBanner variant="warning" title="Mock OCR problem" description={ocrError} /> : null}
+      {ocrError ? <InfoBanner variant="warning" title="Photo reading problem" description={ocrError} /> : null}
 
       {geminiError ? <InfoBanner variant="danger" title="Gemini AI problem" description={geminiError} /> : null}
 
@@ -519,7 +511,7 @@ export function DocumentHelperScreen() {
       {realAiEnabled ? (
         <InfoBanner
           variant="success"
-          title="Real AI available"
+          title="Gemini AI available"
           description={
             requireConfirmationBeforeSending
               ? beginnerMode
@@ -543,11 +535,11 @@ export function DocumentHelperScreen() {
             }
           />
           <InfoBanner
-            title="Mock OCR stays local"
+            title="Mock photo reading stays local"
             description={
               beginnerMode
-                ? 'Document photos stay on your device in mock OCR mode.'
-                : 'Document photos are still handled locally in mock OCR mode.'
+                ? 'Document photos stay on your device in mock mode.'
+                : 'Document photos are still handled locally in mock mode.'
             }
           />
         </>
@@ -640,7 +632,7 @@ export function DocumentHelperScreen() {
               disabled={status === 'loading' || status === 'ocrLoading' || status === 'geminiLoading'}
               style={styles.actionButton}>
               {status === 'ocrLoading'
-                ? 'Reading mock OCR…'
+                ? 'Reading a sample photo…'
                 : status === 'loading'
                 ? 'Creating mock result…'
                 : 'Summarize document'}
@@ -669,7 +661,7 @@ export function DocumentHelperScreen() {
                   status === 'ocrLoading' ||
                   !japaneseText.trim()
                 }>
-                {status === 'geminiLoading' ? 'Sending to Gemini…' : 'Use real AI'}
+                {status === 'geminiLoading' ? 'Sending to Gemini…' : 'Use Gemini AI'}
               </AppButton>
               <Text style={styles.usageText}>
                 Gemini text requests left today: {getRemainingTextRequests()}
@@ -682,13 +674,13 @@ export function DocumentHelperScreen() {
       <View style={styles.section}>
         <SectionHeader
           title="Photo input"
-          description="Choose or take a document photo for a mock-only explanation."
+          description="Choose or take a document photo for a sample explanation."
         />
         <AppCard style={styles.formCard}>
-          <InfoBanner title="OCR not enabled yet" description={DOCUMENT_IMAGE_OCR_NOTE} />
+          <InfoBanner title="Photo reading is still in progress" description={DOCUMENT_IMAGE_OCR_NOTE} />
           <InfoBanner
-            title="Using mock OCR"
-            description="If you use a photo without pasted text, Japan Daily Buddy will create sample extracted Japanese text locally."
+            title="Using sample photo reading"
+            description="If you use a photo without pasted text, Japan Daily Buddy will create sample Japanese text on your device."
           />
           <InfoBanner title="Image privacy" description={IMAGE_PRIVACY_MESSAGE} />
 
@@ -718,7 +710,7 @@ export function DocumentHelperScreen() {
               />
               <Text style={styles.helperText}>
                 Selected from {selectedImage.source === 'camera' ? 'camera' : 'photo library'}.
-                Mock sample text will be used until OCR is added.
+                Sample text will be used until full photo reading is available.
               </Text>
               {realAiEnabled ? (
                 <View style={styles.geminiActionBlock}>
@@ -752,11 +744,11 @@ export function DocumentHelperScreen() {
         <SectionHeader
           title={
             analysisSource === 'gemini-image'
-              ? 'Gemini AI image result'
+              ? COPY.ai.geminiImageResult
               : analysisSource === 'gemini-text'
-              ? 'Gemini AI result'
+              ? COPY.ai.geminiResult
               : ocrResult
-              ? 'Mock OCR result'
+              ? 'Mock photo reading result'
               : 'Mock result'
           }
           description="This result is sample guidance only, not an official translation."
@@ -780,7 +772,7 @@ export function DocumentHelperScreen() {
         {status === 'ocrLoading' ? (
           <AppCard style={styles.loadingCard}>
             <ActivityIndicator color={Colors.light.primary} />
-            <Text style={styles.helperText}>Reading image with mock OCR…</Text>
+            <Text style={styles.helperText}>Reading the image on this device…</Text>
           </AppCard>
         ) : null}
 
@@ -788,7 +780,7 @@ export function DocumentHelperScreen() {
           <AppCard style={styles.resultCard}>
             <Text style={styles.cardTitle}>Extracted text preview</Text>
             <Text style={styles.helperText}>
-              Mock OCR • {Math.round(ocrResult.confidence * 100)}% confidence • {ocrResult.language}
+              Mock photo reading • {Math.round(ocrResult.confidence * 100)}% confidence • {ocrResult.language}
             </Text>
             <Text selectable style={styles.cardDescription}>
               {ocrResult.extractedText}
@@ -799,7 +791,7 @@ export function DocumentHelperScreen() {
         {!result && status !== 'loading' && status !== 'ocrLoading' && status !== 'geminiLoading' ? (
           <EmptyState
             title="No document result yet."
-            description="Paste Japanese text or choose a photo, choose the options, then summarize the document."
+            description="Paste Japanese text or choose a photo to get a simple explanation."
           />
         ) : null}
 
@@ -809,12 +801,12 @@ export function DocumentHelperScreen() {
               variant={analysisSource?.startsWith('gemini') ? 'success' : 'warning'}
               title={
                 analysisSource === 'gemini-image'
-                  ? 'Gemini AI image result'
+                  ? COPY.ai.geminiImageResult
                   : analysisSource === 'gemini-text'
-                  ? 'Gemini AI result'
+                  ? COPY.ai.geminiResult
                   : ocrResult
-                  ? 'Mock OCR result'
-                  : 'Mock result'
+                  ? COPY.ai.mockResult
+                  : COPY.ai.mockResult
               }
               description={
                 analysisSource === 'gemini-image'
@@ -822,7 +814,7 @@ export function DocumentHelperScreen() {
                   : analysisSource === 'gemini-text'
                   ? 'This result came from Gemini after you confirmed sending pasted text.'
                   : ocrResult
-                  ? 'This result was created locally with mock OCR.'
+                  ? 'This result was created locally with sample photo reading.'
                   : 'This result was created locally with mock data.'
               }
             />

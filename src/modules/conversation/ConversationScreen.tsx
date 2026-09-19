@@ -31,11 +31,11 @@ import {
 import { mockConversationHelp, mockSearchConversationPhrases } from '@/services/mockAi';
 import { copyPhraseToClipboard } from '@/services/phraseClipboard';
 import { AI_USAGE_LIMIT_REACHED_MESSAGE } from '@/constants/aiUsage';
+import { COPY } from '@/constants/copy';
+import { toFriendlyErrorMessage } from '@/utils/friendlyMessages';
 
-const INFO_MESSAGE =
-  'This is mock language help for daily life in Japan. Please confirm important details with a trusted person or official staff.';
-const GEMINI_CONFIRMATION_MESSAGE =
-  'This will send your conversation request to Gemini AI. Please avoid sharing sensitive personal information.';
+const INFO_MESSAGE = `${COPY.ai.mockResult}: ${COPY.privacy.mockMode} Please confirm important details with a trusted person or official staff.`;
+const GEMINI_CONFIRMATION_MESSAGE = COPY.ai.confirmationText;
 
 const CATEGORY_LABELS: Record<ConversationPhraseCategory, string> = {
   travel: 'Travel',
@@ -135,7 +135,7 @@ export function ConversationScreen() {
 
   const handleGenerateGemini = async () => {
     if (!realAiEnabled || !geminiBackendAvailable) {
-      setGeminiError('Gemini AI is not enabled in settings or not configured in this build yet.');
+      setGeminiError(COPY.ai.unavailable);
       return;
     }
 
@@ -161,7 +161,7 @@ export function ConversationScreen() {
     }
 
     if (!(await isGeminiNetworkAvailable())) {
-      setGeminiError('You appear to be offline. Please reconnect and try again, or use mock mode.');
+      setGeminiError(COPY.ai.offline);
       return;
     }
 
@@ -179,7 +179,7 @@ export function ConversationScreen() {
       setAnalysisSource('gemini');
       const usageUpdated = await incrementTextUsage();
       if (!usageUpdated) {
-        setGeminiError('Gemini AI usage could not be updated. Please try again.');
+        setGeminiError('Your result is ready, but usage information could not be updated. Please try again later.');
       }
       void addAiHistoryItem({
         sourceModule: 'conversation',
@@ -194,9 +194,7 @@ export function ConversationScreen() {
     } catch (caughtError) {
       setStatus('idle');
       setGeminiError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : 'Gemini AI could not generate a conversation helper response right now.',
+        toFriendlyErrorMessage(caughtError, 'Gemini AI could not create this conversation help. Please try again or use mock mode.'),
       );
     }
   };
@@ -302,7 +300,7 @@ export function ConversationScreen() {
       ) : (
         <InfoBanner
           title="Gemini AI is off"
-          description="Mock mode stays the default. Turn on Gemini AI in Settings to use the online helper."
+          description="Mock mode stays on your device. Turn on Gemini AI only when you want optional online help."
         />
       )}
 
@@ -412,7 +410,7 @@ export function ConversationScreen() {
 
       <View style={styles.section}>
         <SectionHeader
-          title={analysisSource === 'gemini' ? 'Gemini AI result' : 'Mock result'}
+          title={analysisSource === 'gemini' ? COPY.ai.geminiResult : COPY.ai.mockResult}
           description={
             analysisSource === 'gemini'
               ? beginnerMode
@@ -420,7 +418,7 @@ export function ConversationScreen() {
                 : 'This came from Gemini after confirmation.'
               : beginnerMode
                 ? 'Prepared locally and ready for a clearer AI replacement later.'
-                : 'Prepared so real AI can replace the mock response later.'
+                : 'Prepared for optional Gemini AI help later.'
           }
         />
         {analysisSource === 'gemini' && geminiResult ? (

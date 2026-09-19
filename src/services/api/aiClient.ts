@@ -10,6 +10,7 @@ import type {
   GroceryLabelAnalysisResult,
   GroceryLanguageMode,
 } from '@/modules/grocery/grocery.types';
+import { COPY } from '@/constants/copy';
 
 type GeminiDocumentSummaryRequest = {
   text: string;
@@ -198,7 +199,7 @@ function getBaseUrlOrThrow() {
   } catch {
     throw new AiRequestError(
       'missing_backend_url',
-      'AI backend is not configured. Turn on mock mode or set the backend URL in settings.',
+      COPY.ai.unavailable,
       'ai-client',
     );
   }
@@ -212,9 +213,7 @@ function getAiBackendBaseUrl() {
   const baseUrl = directBaseUrl || supabaseFunctionsBaseUrl || supabaseUrl;
 
   if (!baseUrl) {
-    throw new Error(
-      'AI backend URL is not configured. Set EXPO_PUBLIC_AI_BACKEND_URL or EXPO_PUBLIC_SUPABASE_FUNCTIONS_URL.',
-    );
+    throw new Error('Gemini AI service is not available.');
   }
 
   if (directBaseUrl || supabaseFunctionsBaseUrl) {
@@ -242,23 +241,21 @@ function buildAiErrorMessage(
   endpoint: string,
   backendCode?: string,
 ) {
-  const suffix = isDevelopment() && backendCode ? ` (${endpoint}${backendCode ? `, ${backendCode}` : ''})` : '';
-
   switch (code) {
     case 'missing_backend_url':
-      return 'AI backend is not configured. Turn on mock mode or set the backend URL in settings.';
+      return COPY.ai.unavailable;
     case 'missing_supabase_anon_key':
-      return `AI request is missing a required key. Turn on mock mode or check your environment setup.${suffix}`;
+      return COPY.ai.unavailable;
     case 'offline':
-      return 'You appear to be offline. Please reconnect and try again, or use mock mode.';
+      return COPY.ai.offline;
     case 'network_timeout':
       return 'Gemini AI took too long to respond. Please try again or use mock mode.';
     case 'backend_unavailable':
       return 'Gemini AI is temporarily unavailable. Please try again or use mock mode.';
     case 'gemini_api_error':
-      return 'Gemini AI could not process this right now. You can try again or use mock mode.';
+      return COPY.ai.tryAgain;
     case 'invalid_gemini_json':
-      return 'Gemini AI returned an unexpected result. Please try again or use mock mode.';
+      return COPY.ai.invalidResult;
     case 'request_too_large':
       return 'This image or request is too large. Please use a smaller image or shorter text.';
     case 'unsupported_image_type':
@@ -269,7 +266,7 @@ function buildAiErrorMessage(
       return 'The request was cancelled.';
     case 'unknown_error':
     default:
-      return fallbackMessage;
+      return COPY.ai.tryAgain;
   }
 }
 

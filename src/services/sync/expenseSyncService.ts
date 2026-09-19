@@ -2,6 +2,7 @@ import { type User } from '@supabase/supabase-js';
 
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import { supabase } from '@/services/supabase/supabaseClient';
+import { COPY } from '@/constants/copy';
 import { readStoredValue, writeStoredValue } from '@/services/storage/storage';
 import { type Expense } from '@/modules/expenses/expenses.types';
 import { normalizeStoredExpenses, sortRecentExpenses } from '@/modules/expenses/expenses.utils';
@@ -167,9 +168,9 @@ export async function updateLastSyncedAt() {
 }
 
 export async function softDeleteCloudExpense(expenseId: string): Promise<ExpenseSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync expenses.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const { error } = await supabase
     .from('expenses')
@@ -182,7 +183,7 @@ export async function softDeleteCloudExpense(expenseId: string): Promise<Expense
 }
 
 export async function deleteCloudExpenses(): Promise<ExpenseSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: 'Sign in to delete cloud expenses.' };
 
@@ -196,9 +197,9 @@ export async function deleteCloudExpenses(): Promise<ExpenseSyncResult> {
 }
 
 export async function syncExpensesToCloud(): Promise<ExpenseSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync expenses.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const settings = normalizeCloudSyncSettings(
     await readStoredValue<unknown>(STORAGE_KEYS.CLOUD_SYNC_SETTINGS),
@@ -237,9 +238,9 @@ export async function syncExpensesToCloud(): Promise<ExpenseSyncResult> {
 }
 
 export async function pullExpensesFromCloud(): Promise<ExpenseSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync expenses.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const settings = normalizeCloudSyncSettings(
     await readStoredValue<unknown>(STORAGE_KEYS.CLOUD_SYNC_SETTINGS),

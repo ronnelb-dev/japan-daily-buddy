@@ -2,6 +2,7 @@ import { type User } from '@supabase/supabase-js';
 
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import { supabase } from '@/services/supabase/supabaseClient';
+import { COPY } from '@/constants/copy';
 import { readStoredValue, writeStoredValue } from '@/services/storage/storage';
 import {
   createDefaultCloudSyncSettings,
@@ -202,9 +203,9 @@ export async function disableSavedPhraseCloudSync() {
 }
 
 export async function softDeleteCloudSavedPhrase(phraseId: string): Promise<SavedPhraseSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync saved phrases.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const { error } = await supabase
     .from('saved_phrases')
@@ -217,7 +218,7 @@ export async function softDeleteCloudSavedPhrase(phraseId: string): Promise<Save
 }
 
 export async function deleteCloudSavedPhrases(): Promise<SavedPhraseSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: 'Sign in to delete cloud saved phrases.' };
 
@@ -231,9 +232,9 @@ export async function deleteCloudSavedPhrases(): Promise<SavedPhraseSyncResult> 
 }
 
 export async function syncSavedPhrasesToCloud(): Promise<SavedPhraseSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync saved phrases.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const settings = normalizeCloudSyncSettings(
     await readStoredValue<unknown>(STORAGE_KEYS.CLOUD_SYNC_SETTINGS),
@@ -273,9 +274,9 @@ export async function syncSavedPhrasesToCloud(): Promise<SavedPhraseSyncResult> 
 }
 
 export async function pullSavedPhrasesFromCloud(): Promise<SavedPhraseSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync saved phrases.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const settings = normalizeCloudSyncSettings(
     await readStoredValue<unknown>(STORAGE_KEYS.CLOUD_SYNC_SETTINGS),

@@ -1,6 +1,7 @@
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import { type AiHistoryItem, type AiHistoryResultSource, type AiHistorySourceModule } from '@/types/aiHistory';
 import { supabase } from '@/services/supabase/supabaseClient';
+import { COPY } from '@/constants/copy';
 import { readStoredValue, writeStoredValue } from '@/services/storage/storage';
 import { normalizeCloudSyncSettings, type CloudSyncSettings } from '@/types/cloudSync';
 
@@ -194,9 +195,9 @@ export async function getLastAiHistoryPreviewSyncAt() {
 }
 
 export async function softDeleteCloudAiHistoryPreview(historyId: string): Promise<AiHistoryPreviewSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync AI history previews.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const now = new Date().toISOString();
   const { error } = await supabase
@@ -210,7 +211,7 @@ export async function softDeleteCloudAiHistoryPreview(historyId: string): Promis
 }
 
 export async function deleteCloudAiHistoryPreviews(): Promise<AiHistoryPreviewSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: 'Sign in to delete cloud AI history previews.' };
 
@@ -224,9 +225,9 @@ export async function deleteCloudAiHistoryPreviews(): Promise<AiHistoryPreviewSy
 }
 
 export async function syncAiHistoryPreviewsToCloud(): Promise<AiHistoryPreviewSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync AI history previews.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const settings = await readCloudSyncSettings();
   if (!isAiHistoryPreviewSyncEnabled(settings)) {
@@ -264,9 +265,9 @@ export async function syncAiHistoryPreviewsToCloud(): Promise<AiHistoryPreviewSy
 }
 
 export async function pullAiHistoryPreviewsFromCloud(): Promise<AiHistoryPreviewSyncResult> {
-  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
-  if (!user) return { ok: false, error: 'Sign in to sync AI history previews.' };
+  if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
 
   const settings = await readCloudSyncSettings();
   if (!isAiHistoryPreviewSyncEnabled(settings)) {

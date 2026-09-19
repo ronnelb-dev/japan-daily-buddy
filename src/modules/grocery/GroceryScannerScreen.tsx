@@ -20,6 +20,8 @@ import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
 import { AI_USAGE_LIMIT_REACHED_MESSAGE } from '@/constants/aiUsage';
+import { COPY } from '@/constants/copy';
+import { toFriendlyErrorMessage } from '@/utils/friendlyMessages';
 import { useAiSettings } from '@/hooks/useAiSettings';
 import { useAiHistory } from '@/hooks/useAiHistory';
 import { useAiUsageLimits } from '@/hooks/useAiUsageLimits';
@@ -45,18 +47,13 @@ import { mockAnalyzeGroceryLabel } from '@/services/mockAi';
 import { extractTextFromImage } from '@/services/ocr/ocrService';
 import type { OcrResult } from '@/services/ocr/ocr.types';
 
-const SAFETY_MESSAGE =
-  'This MVP uses mock results only. Always check the actual label carefully, especially for allergies or dietary restrictions.';
-const IMAGE_PRIVACY_MESSAGE =
-  'Mock OCR stays on your device in this MVP. Real Gemini image analysis sends the selected image online only after confirmation.';
+const SAFETY_MESSAGE = COPY.disclaimers.grocery;
+const IMAGE_PRIVACY_MESSAGE = `${COPY.privacy.mockMode} ${COPY.privacy.imageOnline}`;
 const GROCERY_IMAGE_OCR_NOTE =
-  'Mock OCR is still available. If you use a photo without Gemini image analysis, Japan Daily Buddy will create sample extracted label text locally.';
-const GEMINI_CONFIRMATION_MESSAGE =
-  'This will send your pasted grocery label text to Gemini AI for analysis. Please check the real product label carefully, especially for allergies.';
-const GEMINI_IMAGE_CONFIRMATION_MESSAGE =
-  'This will send your selected grocery label image to Gemini AI for analysis. Please check the real product label carefully, especially for allergies.';
-const GROCERY_DISCLAIMER =
-  'This is only a guide. For serious allergies or medical dietary needs, confirm with the product label, store staff, or a professional.';
+  'Sample photo reading is available. Without Gemini image help, Japan Daily Buddy creates sample label text on your device.';
+const GEMINI_CONFIRMATION_MESSAGE = COPY.ai.confirmationText;
+const GEMINI_IMAGE_CONFIRMATION_MESSAGE = COPY.ai.confirmationImage;
+const GROCERY_DISCLAIMER = COPY.disclaimers.grocery;
 
 const LANGUAGE_MODE_LABELS: Record<GroceryLanguageMode, string> = {
   english: 'English',
@@ -164,7 +161,7 @@ export function GroceryScannerScreen() {
         sourceText = nextOcrResult.extractedText;
       } catch {
         setStatus('idle');
-        setOcrError('Mock OCR could not read this label image. Please try again or paste text manually.');
+        setOcrError('This label photo could not be read. Please try again or paste the text manually.');
         return;
       }
     }
@@ -207,7 +204,7 @@ export function GroceryScannerScreen() {
 
   const handleAnalyzeGemini = async () => {
     if (!realAiEnabled || !geminiBackendAvailable) {
-      setGeminiError('Gemini AI is not configured in this build yet. Use mock mode instead.');
+      setGeminiError(COPY.ai.unavailable);
       return;
     }
 
@@ -233,7 +230,7 @@ export function GroceryScannerScreen() {
         sourceText = nextOcrResult.extractedText;
       } catch {
         setStatus('idle');
-        setOcrError('Mock OCR could not read this label image. Please try again or paste text manually.');
+        setOcrError('This label photo could not be read. Please try again or paste the text manually.');
         return;
       }
     }
@@ -250,7 +247,7 @@ export function GroceryScannerScreen() {
     }
 
     if (!(await isGeminiNetworkAvailable())) {
-      setGeminiError('You appear to be offline. Please reconnect and try again, or use mock mode.');
+      setGeminiError(COPY.ai.offline);
       return;
     }
 
@@ -270,7 +267,7 @@ export function GroceryScannerScreen() {
       setAnalysisSource('gemini-text');
       const didCount = await incrementTextUsage();
       if (!didCount) {
-        setGeminiError('Gemini AI usage could not be updated. Please try again.');
+        setGeminiError('Your result is ready, but usage information could not be updated. Please try again later.');
       }
       void addAiHistoryItem({
         sourceModule: 'grocery',
@@ -285,16 +282,14 @@ export function GroceryScannerScreen() {
     } catch (caughtError) {
       setStatus('idle');
       setGeminiError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : 'Gemini AI could not analyze this grocery label right now.',
+        toFriendlyErrorMessage(caughtError, 'Gemini AI could not analyze this grocery label. Please try again or use mock mode.'),
       );
     }
   };
 
   const handleAnalyzeGeminiImage = async () => {
     if (!realAiEnabled || !geminiBackendAvailable) {
-      setGeminiError('Gemini AI is not enabled in settings or not configured in this build yet.');
+      setGeminiError(COPY.ai.unavailable);
       return;
     }
 
@@ -324,7 +319,7 @@ export function GroceryScannerScreen() {
     }
 
     if (!(await isGeminiNetworkAvailable())) {
-      setGeminiError('You appear to be offline. Please reconnect and try again, or use mock mode.');
+      setGeminiError(COPY.ai.offline);
       return;
     }
 
@@ -343,7 +338,7 @@ export function GroceryScannerScreen() {
       setOcrResult(null);
       const didCount = await incrementImageUsage();
       if (!didCount) {
-        setGeminiError('Gemini AI usage could not be updated. Please try again.');
+        setGeminiError('Your result is ready, but usage information could not be updated. Please try again later.');
       }
       void addAiHistoryItem({
         sourceModule: 'grocery',
@@ -358,9 +353,7 @@ export function GroceryScannerScreen() {
     } catch (caughtError) {
       setStatus('idle');
       setGeminiError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : 'Gemini AI could not analyze this grocery label image right now.',
+        toFriendlyErrorMessage(caughtError, 'Gemini AI could not analyze this grocery label image. Please try again or use mock mode.'),
       );
     }
   };
@@ -528,7 +521,7 @@ export function GroceryScannerScreen() {
           Grocery Label Scanner
         </Text>
         <Text style={styles.screenSubtitle}>
-          Paste Japanese grocery, conbini, or food label text, or choose a photo for mock OCR or Gemini image analysis.
+          Paste Japanese grocery, conbini, or food label text, or choose a photo for sample reading or Gemini image help.
         </Text>
       </View>
 
@@ -536,7 +529,7 @@ export function GroceryScannerScreen() {
       {realAiEnabled ? (
         <InfoBanner
           title="Text will be sent online"
-          description="Gemini AI works with pasted text or selected images after confirmation."
+          description="Gemini AI can review text or images online after you confirm."
         />
       ) : null}
       <InfoBanner title="Image privacy" description={IMAGE_PRIVACY_MESSAGE} />
@@ -546,7 +539,7 @@ export function GroceryScannerScreen() {
 
       {mediaError ? <InfoBanner variant="warning" title="Photo input problem" description={mediaError} /> : null}
 
-      {ocrError ? <InfoBanner variant="warning" title="Mock OCR problem" description={ocrError} /> : null}
+      {ocrError ? <InfoBanner variant="warning" title="Photo reading problem" description={ocrError} /> : null}
 
       {savedScanError ? (
         <InfoBanner variant="danger" title="Saved grocery problem" description={savedScanError} />
@@ -631,7 +624,7 @@ export function GroceryScannerScreen() {
               disabled={status === 'loading' || status === 'ocrLoading' || status === 'geminiLoading'}
               style={styles.actionButton}>
               {status === 'ocrLoading'
-                ? 'Reading mock OCR…'
+                ? 'Reading a sample photo…'
                 : status === 'loading'
                 ? 'Checking label…'
                 : 'Analyze label'}
@@ -670,13 +663,13 @@ export function GroceryScannerScreen() {
       <View style={styles.section}>
         <SectionHeader
           title="Photo input"
-          description="Choose or take a grocery label photo. Mock OCR stays local, and Gemini image analysis is available only when enabled in settings."
+            description="Choose or take a label photo. Mock help stays on your device; Gemini image help is optional."
         />
         <AppCard style={styles.formCard}>
-          <InfoBanner title="Mock OCR available" description={GROCERY_IMAGE_OCR_NOTE} />
+          <InfoBanner title="Sample photo reading available" description={GROCERY_IMAGE_OCR_NOTE} />
           <InfoBanner
-            title="Using mock OCR"
-            description="If you use a photo without Gemini image analysis, Japan Daily Buddy will create sample extracted label text locally."
+            title="Using sample photo reading"
+            description="Without Gemini image help, the app creates sample label text on your device."
           />
           <InfoBanner title="Image privacy" description={IMAGE_PRIVACY_MESSAGE} />
 
@@ -722,7 +715,7 @@ export function GroceryScannerScreen() {
               />
               <Text style={styles.helperText}>
                 Selected from {selectedImage.source === 'camera' ? 'camera' : 'photo library'}.
-                Mock OCR is available, and Gemini image analysis can use this photo after confirmation.
+                Sample photo reading is available, and Gemini image help can use this photo after confirmation.
               </Text>
               <AppButton
                 variant="outline"
@@ -737,7 +730,7 @@ export function GroceryScannerScreen() {
 
       <View style={styles.section}>
         <SectionHeader
-          title={analysisSource === 'gemini-text' || analysisSource === 'gemini-image' ? 'Gemini AI result' : 'Mock result'}
+          title={analysisSource === 'gemini-image' ? COPY.ai.geminiImageResult : analysisSource === 'gemini-text' ? COPY.ai.geminiResult : COPY.ai.mockResult}
           description="This result is sample guidance only, not a medical or official food safety check."
         />
 
@@ -751,7 +744,7 @@ export function GroceryScannerScreen() {
         {status === 'ocrLoading' ? (
           <AppCard style={styles.loadingCard}>
             <ActivityIndicator color={Colors.light.primary} />
-            <Text style={styles.helperText}>Reading label image with mock OCR…</Text>
+            <Text style={styles.helperText}>Reading the label on this device…</Text>
           </AppCard>
         ) : null}
 
@@ -766,7 +759,7 @@ export function GroceryScannerScreen() {
           <AppCard style={styles.resultCard}>
             <Text style={styles.cardTitle}>Extracted label text preview</Text>
             <Text style={styles.helperText}>
-              Mock OCR • {Math.round(ocrResult.confidence * 100)}% confidence • {ocrResult.language}
+              Mock photo reading • {Math.round(ocrResult.confidence * 100)}% confidence • {ocrResult.language}
             </Text>
             <Text selectable style={styles.cardDescription}>
               {ocrResult.extractedText}
@@ -777,7 +770,7 @@ export function GroceryScannerScreen() {
         {!result && status !== 'loading' && status !== 'ocrLoading' && status !== 'geminiLoading' ? (
           <EmptyState
             title="No grocery result yet."
-            description="Paste Japanese label text or choose a photo, choose concerns, then analyze the label."
+            description="Paste label text or choose a photo to get a simple explanation. Always check the actual label too."
           />
         ) : null}
 
@@ -785,7 +778,7 @@ export function GroceryScannerScreen() {
           <View style={styles.resultList}>
             <InfoBanner
               variant="success"
-              title={analysisSource === 'gemini-text' || analysisSource === 'gemini-image' ? 'Gemini AI result' : 'Mock result'}
+              title={analysisSource === 'gemini-image' ? COPY.ai.geminiImageResult : analysisSource === 'gemini-text' ? COPY.ai.geminiResult : COPY.ai.mockResult}
               description={
                 analysisSource === 'gemini-text'
                   ? 'This result came from Gemini after you confirmed sending pasted text.'

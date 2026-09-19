@@ -562,7 +562,7 @@ export function ExpensesScreen() {
         description={
           beginnerMode
             ? 'Expenses stay on your device and help with simple weekly and monthly totals.'
-            : 'For this MVP, expenses stay on your device and are used only for simple weekly and monthly totals.'
+            : 'Expenses stay on your device and are used only for simple weekly and monthly totals.'
         }
       />
 
@@ -680,7 +680,7 @@ export function ExpensesScreen() {
         {!isLoading && recentExpenses.length === 0 ? (
           <EmptyState
             title="No expenses yet"
-            description="Add your first expense below. It will stay on this device for the MVP."
+            description="Add your first expense to track spending in Japan. It stays on this device by default."
           />
         ) : null}
 

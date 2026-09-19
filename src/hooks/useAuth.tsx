@@ -84,7 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signIn = useCallback(async (email: string, password: string): Promise<AuthActionResult> => {
-    if (!supabase) return { ok: false, error: 'Auth is not configured in this build yet.' };
+    if (!supabase) return { ok: false, error: 'Online sign-in is not available right now. You can continue as a guest.' };
     const { error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password,
@@ -94,7 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signUp = useCallback(async (email: string, password: string): Promise<AuthActionResult> => {
-    if (!supabase) return { ok: false, error: 'Auth is not configured in this build yet.' };
+    if (!supabase) return { ok: false, error: 'Online sign-in is not available right now. You can continue as a guest.' };
     const { error } = await supabase.auth.signUp({
       email: email.trim(),
       password,
@@ -107,14 +107,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async (): Promise<AuthActionResult> => {
-    if (!supabase) return { ok: false, error: 'Auth is not configured in this build yet.' };
+    if (!supabase) return { ok: false, error: 'Online sign-in is not available right now. You can continue as a guest.' };
     const { error } = await supabase.auth.signOut();
     if (error) return { ok: false, error: mapAuthError(error) };
     return { ok: true };
   }, []);
 
   const resetPassword = useCallback(async (email: string): Promise<AuthActionResult> => {
-    if (!supabase) return { ok: false, error: 'Auth is not configured in this build yet.' };
+    if (!supabase) return { ok: false, error: 'Online sign-in is not available right now. You can continue as a guest.' };
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
       redirectTo: undefined,
     });

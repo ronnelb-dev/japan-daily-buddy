@@ -50,7 +50,7 @@ export default function SignUpScreen() {
     <ScreenContainer contentContainerStyle={styles.content}>
       <SectionHeader
         title="Create account"
-        description="Optional email/password sign-up for the MVP. Your local device data stays available either way."
+        description="Optional sign-up. Your local device data stays available either way."
       />
 
       <AppCard style={styles.card}>

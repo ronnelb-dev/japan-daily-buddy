@@ -37,7 +37,7 @@ export function EmptyState({
 const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
-    padding: Spacing.xl,
+    padding: Spacing.lg,
     gap: Spacing.lg,
     backgroundColor: Colors.light.card,
     borderWidth: 1,

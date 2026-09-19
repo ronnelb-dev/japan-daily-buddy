@@ -43,7 +43,7 @@ function createOcrResult({
     imageUri,
     extractedText,
     confidence: 0.86,
-    language: 'Japanese (mock OCR)',
+    language: 'Japanese (sample)',
     createdAt: new Date().toISOString(),
   };
 }

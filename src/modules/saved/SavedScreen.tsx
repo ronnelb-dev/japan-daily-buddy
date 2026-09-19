@@ -9,6 +9,8 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { InfoBanner } from '@/components/ui/InfoBanner';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { SectionHeader } from '@/components/ui/SectionHeader';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { COPY } from '@/constants/copy';
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
 import { useSavedDocumentSummaries } from '@/hooks/useSavedDocumentSummaries';
@@ -86,7 +88,7 @@ const HISTORY_SOURCE_LABELS: Record<AiHistoryResultSource, string> = {
   mock: 'Mock',
   geminiText: 'Gemini text',
   geminiImage: 'Gemini image',
-  mockOcr: 'Mock OCR',
+  mockOcr: 'Mock photo reading',
 };
 
 const HISTORY_MODULE_LABELS: Record<AiHistorySourceModule, string> = {
@@ -396,9 +398,7 @@ function SavedHighlightCard({
           <Text style={styles.cardEyebrow}>{title}</Text>
           <Text style={styles.cardTitle}>{value}</Text>
         </View>
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>{badge}</Text>
-        </View>
+        <StatusBadge label={badge} tone="accent" />
       </View>
       <Text style={styles.cardDescription}>{description}</Text>
     </AppCard>
@@ -833,11 +833,10 @@ export function SavedScreen() {
               <Text style={styles.cardEyebrow}>Cloud sync</Text>
               <Text style={styles.cardTitle}>{aiHistorySyncStatusLabel}</Text>
             </View>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>
-                {cloudSyncSettings.syncAiHistoryPreviews ? 'Synced' : 'Local'}
-              </Text>
-            </View>
+            <StatusBadge
+              label={cloudSyncSettings.syncAiHistoryPreviews ? 'Cloud backed up' : 'Local only'}
+              tone={cloudSyncSettings.syncAiHistoryPreviews ? 'success' : 'neutral'}
+            />
           </View>
           <Text style={styles.cardDescription}>
             {beginnerMode
@@ -893,7 +892,7 @@ export function SavedScreen() {
           </View>
           <InfoBanner
             title="Local-only history"
-            description="AI history is stored locally on this device. Full images and API keys are not stored."
+            description="AI history is stored locally on this device. Full images and private access details are not stored."
           />
           <View style={styles.historyActionRow}>
             <AppButton
@@ -911,7 +910,7 @@ export function SavedScreen() {
           ) : filteredAiHistory.length === 0 ? (
             <EmptyState
               title="No AI history yet."
-              description="When you use document, grocery, or phrase helpers, recent results can appear here."
+              description="Use a document, grocery, or phrase helper and recent results will appear here."
             />
           ) : (
             <View style={styles.historyList}>
@@ -919,9 +918,10 @@ export function SavedScreen() {
                 <AppCard key={item.id} style={styles.historyItemCard}>
                   <View style={styles.historyHeaderRow}>
                   <Text style={styles.cardTitle}>{item.title}</Text>
-                    <View style={styles.badge}>
-                      <Text style={styles.badgeText}>{HISTORY_SOURCE_LABELS[item.resultSource]}</Text>
-                    </View>
+                    <StatusBadge
+                      label={HISTORY_SOURCE_LABELS[item.resultSource]}
+                      tone={item.resultSource.startsWith('gemini') ? 'accent' : 'neutral'}
+                    />
                   </View>
                   <Text style={styles.metaText}>
                     {HISTORY_MODULE_LABELS[item.sourceModule]} • {formatSavedDateShort(item.createdAt)}
@@ -1023,9 +1023,7 @@ export function SavedScreen() {
                 <AppCard key={summary.id} style={styles.placeholderCard}>
                   <View style={styles.cardHeader}>
                     <Text style={styles.cardTitle}>{DOCUMENT_TYPE_LABELS[summary.documentType]}</Text>
-                    <View style={styles.badge}>
-                      <Text style={styles.badgeText}>Saved</Text>
-                    </View>
+                    <StatusBadge label="Saved" tone="success" />
                   </View>
                   <Text style={styles.cardDescription}>
                     {DOCUMENT_LANGUAGE_LABELS[summary.languageMode]} • Saved {formatSavedDate(summary.createdAt)}
@@ -1093,9 +1091,7 @@ export function SavedScreen() {
             <AppCard style={styles.savedItemCard}>
               <View style={styles.cardHeader}>
                 <Text style={styles.cardTitle}>Japanese address</Text>
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>Saved</Text>
-                </View>
+                <StatusBadge label="Saved" tone="success" />
               </View>
               <Text selectable style={styles.addressText}>
                 {filteredAddress.formattedJapanese}
@@ -1132,11 +1128,10 @@ export function SavedScreen() {
                   <Text style={styles.cardEyebrow}>Cloud sync</Text>
                   <Text style={styles.cardTitle}>{grocerySyncStatusLabel}</Text>
                 </View>
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>
-                    {cloudSyncSettings.syncGroceryScans ? 'Synced' : 'Local'}
-                  </Text>
-                </View>
+                <StatusBadge
+                  label={cloudSyncSettings.syncGroceryScans ? 'Cloud backed up' : 'Local only'}
+                  tone={cloudSyncSettings.syncGroceryScans ? 'success' : 'neutral'}
+                />
               </View>
               <Text style={styles.cardDescription}>
                 Saved grocery scans are stored on this device. They will sync when cloud backup is available.
@@ -1171,9 +1166,7 @@ export function SavedScreen() {
                 <AppCard key={scan.id} style={styles.placeholderCard}>
                   <View style={styles.cardHeader}>
                     <Text style={styles.cardTitle}>{scan.productType}</Text>
-                    <View style={styles.badge}>
-                      <Text style={styles.badgeText}>Saved</Text>
-                    </View>
+                    <StatusBadge label="Saved" tone="success" />
                   </View>
                   <Text style={styles.cardDescription}>
                     {GROCERY_LANGUAGE_LABELS[scan.languageMode]} • Saved {formatSavedDate(scan.createdAt)}
@@ -1266,7 +1259,7 @@ export function SavedScreen() {
         {!isLoading && savedPhrases.length === 0 ? (
           <EmptyState
             title="No saved phrases yet."
-            description="Save useful Japanese phrases from Clinic, Conversation, or Work so they are easy to reopen later."
+            description={COPY.empty.phrases}
           />
         ) : null}
 
@@ -1323,7 +1316,7 @@ export function SavedScreen() {
         description={
           beginnerMode
             ? 'These areas are placeholders for later modules.'
-            : 'These areas are placeholders for later MVP modules.'
+            : 'These areas are reserved for future improvements.'
         }
       >
         <View style={styles.placeholderGrid}>
@@ -1331,9 +1324,7 @@ export function SavedScreen() {
             <AppCard key={section.title} style={styles.placeholderCard}>
               <View style={styles.cardHeader}>
                 <Text style={styles.cardTitle}>{section.title}</Text>
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>Coming soon</Text>
-                </View>
+                <StatusBadge label="Coming soon" tone="neutral" />
               </View>
               <Text style={styles.cardDescription}>{section.description}</Text>
             </AppCard>
@@ -1345,8 +1336,8 @@ export function SavedScreen() {
         title="On-device only"
         description={
           beginnerMode
-            ? 'Saved phrases, summaries, scans, and local app data stay on this device in the MVP.'
-            : 'Saved phrases, document summaries, grocery scans, and local app data stay on this device in the MVP and are cleared by Delete Local Data in Settings.'
+            ? 'Saved phrases, summaries, scans, and local app data stay on this device for now.'
+            : 'Saved phrases, document summaries, grocery scans, and local app data stay on this device for now and are cleared by Delete Local Data in Settings.'
         }
       />
     </ScreenContainer>
