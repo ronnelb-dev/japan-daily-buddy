@@ -45,7 +45,7 @@ export default function AccountScreen() {
           <InfoBanner
             variant="warning"
             title="Guest mode"
-            description="Online sign-in is not available right now, so the app is using guest mode."
+            description="Online sign-in is unavailable in this build or configuration, so the app is using guest mode."
           />
         ) : null}
         {error ? <InfoBanner variant="danger" title="Account problem" description={error} /> : null}
@@ -69,7 +69,7 @@ export default function AccountScreen() {
       </AppCard>
 
       <Text style={styles.helperText}>
-        Cloud backup is not available yet. Your current data is still stored locally.
+        Cloud backup is optional when account services are configured. Your current data remains available locally.
       </Text>
     </ScreenContainer>
   );

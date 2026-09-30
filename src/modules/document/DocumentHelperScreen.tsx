@@ -44,8 +44,7 @@ import { mockTranslateDocument } from '@/services/mockAi';
 import { extractTextFromImage } from '@/services/ocr/ocrService';
 import type { OcrResult } from '@/services/ocr/ocr.types';
 
-const PRIVACY_MESSAGE = `${COPY.privacy.mockMode} Gemini AI is optional and sends text online only after you confirm.`;
-const IMAGE_PRIVACY_MESSAGE = `${COPY.privacy.mockMode} ${COPY.privacy.imageOnline}`;
+const IMAGE_PRIVACY_MESSAGE = `${COPY.privacy.mockMode} Local photo reading creates sample text. If you choose Gemini image analysis, ${COPY.privacy.imageOnline.toLowerCase()}`;
 const DOCUMENT_IMAGE_OCR_NOTE =
   'Sample photo reading is available. In mock mode, Japan Daily Buddy creates sample Japanese text on your device.';
 const GEMINI_CONFIRMATION_MESSAGE = COPY.ai.confirmationText;
@@ -483,7 +482,7 @@ export function DocumentHelperScreen() {
         <Text style={styles.screenSubtitle}>
           {beginnerMode
             ? 'Paste Japanese document text and get a simple mock summary.'
-            : 'Paste Japanese document text and get a simple mock summary by default. Gemini AI is optional and only works after you enable it in Settings and confirm each send.'}
+            : 'Get a local sample summary by default, or use optional Gemini text or image analysis when it is enabled and configured.'}
         </Text>
       </View>
 
@@ -491,8 +490,8 @@ export function DocumentHelperScreen() {
         title="Private mock mode"
         description={
           beginnerMode
-            ? 'Mock mode stays on your device. You can add online AI later if you want.'
-            : PRIVACY_MESSAGE
+            ? 'Mock mode creates sample help on this device. Gemini is optional online help.'
+            : `${COPY.privacy.mockMode} Gemini is optional; text or images are sent online only when you choose a Gemini action.`
         }
       />
 
@@ -508,7 +507,7 @@ export function DocumentHelperScreen() {
         <InfoBanner variant="danger" title="Saved summary problem" description={savedSummaryError} />
       ) : null}
 
-      {realAiEnabled ? (
+      {realAiEnabled && geminiBackendAvailable ? (
         <InfoBanner
           variant="success"
           title="Gemini AI available"
@@ -524,14 +523,18 @@ export function DocumentHelperScreen() {
         />
       ) : null}
 
+      {realAiEnabled && !geminiBackendAvailable ? (
+        <InfoBanner variant="warning" title="Gemini AI is unavailable" description={COPY.ai.unavailable} />
+      ) : null}
+
       {realAiEnabled ? (
         <>
           <InfoBanner
-            title="Text will be sent online"
+            title="Gemini requests use online processing"
             description={
-              beginnerMode
-                ? 'Gemini can analyze pasted text or selected images after confirmation.'
-                : 'Gemini AI can analyze pasted text or selected images after confirmation.'
+              requireConfirmationBeforeSending
+                ? 'Gemini sends pasted text or a selected image online only after you confirm each request.'
+                : 'Gemini sends pasted text or a selected image online when you tap a Gemini action. Your current setting does not show a separate confirmation.'
             }
           />
           <InfoBanner
@@ -549,7 +552,7 @@ export function DocumentHelperScreen() {
         <InfoBanner
           variant="success"
           title="Document summary saved"
-          description="You can find this mock summary in the Saved tab."
+          description={`You can find this ${analysisSource?.startsWith('gemini') ? 'Gemini result' : 'sample result'} in the Saved tab.`}
         />
       ) : null}
 
@@ -557,7 +560,7 @@ export function DocumentHelperScreen() {
         <InfoBanner
           variant="warning"
           title="Already saved"
-          description="This mock document summary is already in your Saved tab."
+          description={`This ${analysisSource?.startsWith('gemini') ? 'Gemini result' : 'sample document summary'} is already in your Saved tab.`}
         />
       ) : null}
 
@@ -651,7 +654,11 @@ export function DocumentHelperScreen() {
             <AppButton
               variant="secondary"
               fullWidth
-              accessibilityHint="Sends pasted Japanese text to Gemini AI after confirmation"
+              accessibilityHint={
+                requireConfirmationBeforeSending
+                  ? 'Asks before sending pasted Japanese text to Gemini AI'
+                  : 'Sends pasted Japanese text to Gemini AI when tapped'
+              }
               onPress={() => void handleGenerateGemini()}
                 disabled={
                 !realAiEnabled ||
@@ -710,14 +717,18 @@ export function DocumentHelperScreen() {
               />
               <Text style={styles.helperText}>
                 Selected from {selectedImage.source === 'camera' ? 'camera' : 'photo library'}.
-                Sample text will be used until full photo reading is available.
+                The default Analyze action creates sample text; Gemini image analysis uses this photo online.
               </Text>
               {realAiEnabled ? (
                 <View style={styles.geminiActionBlock}>
                   <AppButton
                     variant="secondary"
                     fullWidth
-                    accessibilityHint="Sends the selected document image to Gemini AI after confirmation"
+                    accessibilityHint={
+                      requireConfirmationBeforeSending
+                        ? 'Asks before sending the selected document image to Gemini AI'
+                        : 'Sends the selected document image to Gemini AI when tapped'
+                    }
                     onPress={() => void handleGenerateGeminiImage()}
                     disabled={status === 'geminiLoading' || !selectedImage.base64}>
                     {status === 'geminiLoading'
@@ -810,9 +821,9 @@ export function DocumentHelperScreen() {
               }
               description={
                 analysisSource === 'gemini-image'
-                  ? 'This result came from Gemini after you confirmed sending the selected image.'
+                  ? `This result came from Gemini using the selected image${requireConfirmationBeforeSending ? ' after you confirmed the request' : ''}.`
                   : analysisSource === 'gemini-text'
-                  ? 'This result came from Gemini after you confirmed sending pasted text.'
+                  ? `This result came from Gemini using the pasted text${requireConfirmationBeforeSending ? ' after you confirmed the request' : ''}.`
                   : ocrResult
                   ? 'This result was created locally with sample photo reading.'
                   : 'This result was created locally with mock data.'

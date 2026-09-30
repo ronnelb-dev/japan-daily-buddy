@@ -456,6 +456,9 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
   );
   const sensitiveBackupStatus = getSensitiveBackupStatus(user, cloudSyncSettings);
   const sensitiveBackupStatusLabel = getSensitiveBackupStatusLabel(sensitiveBackupStatus);
+  const expenseBackupOn = Boolean(user && expenseSyncSettings.syncExpenses);
+  const savedPhraseBackupOn = Boolean(user && savedPhraseSyncSettings.syncSavedPhrases);
+  const garbageSettingsBackupOn = Boolean(user && garbageSyncSettings.syncGarbageSettings);
   const canEnableSensitiveBackup = Boolean(user) && cloudSyncSettings.enabled;
   const canEnableDocumentSummarySync =
     Boolean(user) && cloudSyncSettings.enabled && cloudSyncSettings.syncSensitiveData;
@@ -1011,7 +1014,9 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
         variant: 'success',
         title: enabled ? 'Gemini AI enabled' : 'Gemini AI disabled',
         description: enabled
-          ? 'Gemini AI can now be used for pasted text after confirmation in Document Helper.'
+          ? aiSettings.requireConfirmationBeforeSending
+            ? 'Gemini text and image actions are available and will ask before sending each request online.'
+            : 'Gemini text and image actions are available and send online when tapped without a separate confirmation.'
           : 'Mock mode stays the default.',
       });
     }
@@ -1444,7 +1449,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
         </Text>
         <Text style={styles.screenSubtitle}>
           {view === 'home'
-            ? 'Personalize your daily helper. Your information stays on this device.'
+            ? 'Personalize your daily helper and choose what, if anything, is backed up online.'
             : 'Manage this part of your Japan Daily Buddy experience.'}
         </Text>
       </View>
@@ -1452,11 +1457,10 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
       {view === 'home' ? <AppCard style={styles.overviewCard}>
         <View style={styles.overviewCopy}>
           <Text style={styles.cardEyebrow}>Overview</Text>
-          <Text style={styles.cardTitle}>Personal controls and local reminders</Text>
+          <Text style={styles.cardTitle}>Local-first controls and optional online backup</Text>
               <Text style={styles.helperText}>
-                Profile details, language preferences, reminder settings, and local app data all stay
-                on this device for now. If you change your prefecture, city, or ward, the garbage
-                helper will follow that location.
+                Data is saved on this device first. Account backup is optional, configuration-dependent,
+                and limited to the categories you enable. The garbage helper follows your saved location.
               </Text>
         </View>
         <View style={styles.overviewStatsRow}>
@@ -1486,8 +1490,8 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
           />
           <SettingsLinkRow
             title="Account, cloud & sensitive backup"
-            description={user ? user.email ?? 'Signed in' : 'Guest mode · local only'}
-            value={cloudSyncSettings.enabled ? 'On' : 'Off'}
+            description={user ? user.email ?? 'Signed in' : authAvailable ? 'Guest mode · local first' : 'Unavailable in this build'}
+            value={user && cloudSyncSettings.enabled ? 'On' : 'Off'}
             onPress={() => router.push('/settings/cloud-sync')}
           />
           <SettingsLinkRow
@@ -1676,7 +1680,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
 
           {view === 'profile' ? <InfoBanner
             title="Your privacy"
-                  description="Your profile and reminder preferences stay on this device. They are not sent to the cloud or to an AI service."
+                  description="Your profile and general app preferences stay on this device in the current beta and are not sent to Gemini. Other supported categories have separate, optional backup controls."
           /> : null}
 
           {view === 'cloud-sync' ? <SettingsSection
@@ -1699,8 +1703,8 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
               {!authAvailable ? (
                 <InfoBanner
                   variant="warning"
-                  title="Sign-in not ready"
-                  description="Sign-in is not available yet."
+                  title="Sign-in unavailable in this build"
+                  description="Account services are not configured for this build. Guest mode and local data remain available."
                 />
               ) : null}
               {user ? (
@@ -1752,10 +1756,10 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
                 />
               ) : (
                 <InfoBanner
-                  variant={expenseSyncSettings.syncExpenses ? 'success' : 'warning'}
-                  title={expenseSyncSettings.syncExpenses ? 'Cloud backup on' : 'Cloud backup off'}
+                  variant={expenseBackupOn ? 'success' : 'warning'}
+                  title={expenseBackupOn ? 'Cloud backup on' : 'Cloud backup off'}
                   description={
-                    expenseSyncSettings.syncExpenses
+                    expenseBackupOn
                       ? 'Your expense records can sync to your account.'
                       : 'You can keep using the app locally, or enable cloud backup later.'
                   }
@@ -1790,7 +1794,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
               </View>
 
               <Text style={styles.helperText}>
-                {expenseSyncSettings.syncExpenses
+                {expenseBackupOn
                   ? 'Expenses are saved on this device and can sync when cloud backup is available.'
                   : 'Cloud backup is off. Expenses remain local-only unless you turn it on.'}
               </Text>
@@ -1801,7 +1805,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
                 </Text>
               ) : null}
 
-              {expenseSyncSettings.syncExpenses ? (
+              {expenseBackupOn ? (
                 <AppButton
                   variant="primary"
                   fullWidth
@@ -1855,12 +1859,12 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
                 />
               ) : (
                 <InfoBanner
-                  variant={savedPhraseSyncSettings.syncSavedPhrases ? 'success' : 'warning'}
+                  variant={savedPhraseBackupOn ? 'success' : 'warning'}
                   title={
-                    savedPhraseSyncSettings.syncSavedPhrases ? 'Cloud backup on' : 'Cloud backup off'
+                    savedPhraseBackupOn ? 'Cloud backup on' : 'Cloud backup off'
                   }
                   description={
-                    savedPhraseSyncSettings.syncSavedPhrases
+                    savedPhraseBackupOn
                       ? 'Saved phrases can sync to your account.'
                       : 'You can keep using the app locally, or enable cloud backup later.'
                   }
@@ -1897,7 +1901,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
               </View>
 
               <Text style={styles.helperText}>
-                {savedPhraseSyncSettings.syncSavedPhrases
+                {savedPhraseBackupOn
                   ? 'Saved phrases are stored on this device and can sync when cloud backup is available.'
                   : 'Cloud backup is off. Saved phrases remain local-only unless you turn it on.'}
               </Text>
@@ -1909,7 +1913,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
                 </Text>
               ) : null}
 
-              {savedPhraseSyncSettings.syncSavedPhrases ? (
+              {savedPhraseBackupOn ? (
                 <AppButton
                   variant="primary"
                   fullWidth
@@ -1963,10 +1967,10 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
                 />
               ) : (
                 <InfoBanner
-                  variant={garbageSyncSettings.syncGarbageSettings ? 'success' : 'warning'}
-                  title={garbageSyncSettings.syncGarbageSettings ? 'Cloud backup on' : 'Cloud backup off'}
+                  variant={garbageSettingsBackupOn ? 'success' : 'warning'}
+                  title={garbageSettingsBackupOn ? 'Cloud backup on' : 'Cloud backup off'}
                   description={
-                    garbageSyncSettings.syncGarbageSettings
+                    garbageSettingsBackupOn
                       ? 'Your garbage settings can sync to your account.'
                       : 'You can keep using the app locally, or enable cloud backup later.'
                   }
@@ -2003,7 +2007,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
               </View>
 
               <Text style={styles.helperText}>
-                {garbageSyncSettings.syncGarbageSettings
+                {garbageSettingsBackupOn
                   ? 'Garbage settings are saved on this device and can sync when cloud backup is available.'
                   : 'Cloud backup is off. Garbage settings remain local-only unless you turn it on.'}
               </Text>
@@ -2014,7 +2018,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
                 </Text>
               ) : null}
 
-              {garbageSyncSettings.syncGarbageSettings ? (
+              {garbageSettingsBackupOn ? (
                 <AppButton
                   variant="primary"
                   fullWidth
@@ -2049,7 +2053,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
                 <Text style={styles.cardEyebrow}>Sensitive backup</Text>
                 <Text style={styles.cardTitle}>{sensitiveBackupStatusLabel}</Text>
                 <Text style={styles.helperText}>
-                  Sensitive backup is off by default. If enabled later, saved document explanations,
+                  Sensitive backup is off by default. When enabled, saved document explanations,
                   grocery label explanations, and AI result previews may be uploaded to your account.
                 </Text>
               </View>
@@ -2072,7 +2076,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
                   title={cloudSyncSettings.syncSensitiveData ? 'Sensitive backup enabled' : 'Sensitive backup off'}
                   description={
                     cloudSyncSettings.syncSensitiveData
-                      ? 'Sensitive backups are allowed for future sync features.'
+                      ? 'Sensitive backup is allowed. Each sensitive category still has its own sync switch.'
                       : 'Sensitive data remains local-only unless you turn this on.'
                   }
                 />
@@ -2082,7 +2086,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
                 <View style={styles.switchCopy}>
                   <Text style={styles.cardTitle}>Allow sensitive data backup</Text>
                   <Text style={styles.helperText}>
-                    Sensitive backup is off by default. If enabled later, saved document explanations,
+                    Sensitive backup is off by default. When enabled, saved document explanations,
                     grocery label explanations, and AI result previews may be uploaded to your account.
                   </Text>
                 </View>
@@ -2324,7 +2328,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
 
               <Text style={styles.helperText}>
                 {cloudSyncSettings.syncGroceryScans
-                  ? 'Saved grocery scans are stored on this device. They will sync when cloud backup is available.'
+                  ? 'Grocery scan backup is enabled. Saved scans remain on this device and can sync when you choose Sync now.'
                   : !user
                     ? 'Local only. Sign in to back up saved grocery scans.'
                     : !cloudSyncSettings.enabled
@@ -2501,7 +2505,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
 
           {view === 'ai' ? <SettingsSection
             title="AI & Privacy"
-            description="Mock mode keeps results on your device. Gemini AI mode may send text to an online AI service after confirmation."
+            description="Mock mode creates local sample results. Gemini sends text or images to an online AI service when you choose a Gemini action."
           >
             <AppCard style={styles.settingsCard}>
               <View style={styles.stackBlock}>
@@ -2511,7 +2515,9 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
                 </Text>
                 <Text style={styles.helperText}>
                   {aiSettings.realAiEnabled
-                    ? 'Gemini AI features are available for pasted text after confirmation.'
+                    ? aiSettings.requireConfirmationBeforeSending
+                      ? 'Gemini text and image requests require confirmation before they are sent online.'
+                      : 'Gemini text and image requests are sent online when you tap a Gemini action, without a separate confirmation.'
                     : 'Mock mode keeps results on your device.'}
                 </Text>
               </View>
@@ -2521,8 +2527,8 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
               ) : null}
 
               <InfoBanner
-                title="Text will be sent online"
-                description={`${COPY.privacy.textOnline} ${COPY.privacy.imageOnline}`}
+                title="Gemini uses online processing"
+                description={`${COPY.privacy.textOnline} ${COPY.privacy.imageOnline} ${aiSettings.requireConfirmationBeforeSending ? 'The app asks before each request.' : 'Your current setting does not show a separate confirmation.'}`}
               />
 
               <View style={styles.aiHistoryStatsRow}>
@@ -2551,7 +2557,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
                 <View style={styles.switchCopy}>
                   <Text style={styles.cardTitle}>Allow Gemini AI features</Text>
                   <Text style={styles.helperText}>
-                    {COPY.privacy.mockMode} Gemini AI is optional and only works after you confirm an online request.
+                    {COPY.privacy.mockMode} Gemini AI is optional and uses online processing only when you choose a Gemini action.
                   </Text>
                 </View>
                 {isLoadingAiSettings ? (
@@ -2559,7 +2565,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
                 ) : (
                   <Switch
                     accessibilityLabel="Allow Gemini AI features"
-                    accessibilityHint="Turns on Gemini-backed analysis for pasted text with confirmation"
+                    accessibilityHint="Turns on optional Gemini text and image analysis"
                     value={aiSettings.realAiEnabled}
                     trackColor={{
                       false: Colors.light.disabled,
@@ -2574,17 +2580,17 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
 
               <View style={styles.switchRow}>
                 <View style={styles.switchCopy}>
-                  <Text style={styles.cardTitle}>Require confirmation before sending text online</Text>
+                  <Text style={styles.cardTitle}>Ask before sending to Gemini</Text>
                   <Text style={styles.helperText}>
-                    Keep this on to review the text or image prompt before Gemini AI analyzes anything.
+                    Keep this on to approve each text or image request before Gemini receives it.
                   </Text>
                 </View>
                 {isLoadingAiSettings ? (
                   <ActivityIndicator color={Colors.light.primary} />
                 ) : (
                   <Switch
-                    accessibilityLabel="Require confirmation before sending text online"
-                    accessibilityHint="Controls whether Gemini asks before sending text online"
+                    accessibilityLabel="Ask before sending to Gemini"
+                    accessibilityHint="Controls whether Gemini asks before sending text or an image online"
                     value={aiSettings.requireConfirmationBeforeSending}
                     trackColor={{
                       false: Colors.light.disabled,
@@ -2609,7 +2615,12 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
                 )}
               </View>
 
-              <Text style={styles.helperText}>{COPY.privacy.mockMode} {COPY.privacy.imageOnline}</Text>
+              <Text style={styles.helperText}>
+                {COPY.privacy.mockMode} {COPY.privacy.imageOnline}{' '}
+                {aiSettings.requireConfirmationBeforeSending
+                  ? 'The app asks before sending.'
+                  : 'Tapping a Gemini image action sends it without a separate confirmation.'}
+              </Text>
 
               {aiStorageError ? (
                 <InfoBanner
@@ -2700,7 +2711,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
 
               <Text style={styles.helperText}>
                 {cloudSyncSettings.syncAiHistoryPreviews
-                  ? 'AI history is stored on this device and can sync when cloud backup is available.'
+                  ? 'AI history preview backup is enabled. Local previews can sync when you choose Sync now.'
                   : !user
                     ? 'Local only. Sign in to back up AI history previews.'
                     : !cloudSyncSettings.enabled
@@ -2748,8 +2759,8 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
 
             <AppCard style={styles.settingsCard}>
               <InfoBanner
-                title="Local-only storage"
-                description="AI history is stored locally on this device. Full images and private access details are not stored."
+                title="Stored locally first"
+                description="AI history is stored on this device first. Optional sensitive backup includes previews only; full images and private access details are not stored."
               />
               <Text style={styles.helperText}>
                 You can view recent helper results from Document, Grocery, Conversation, Clinic, and Work here.
@@ -3032,7 +3043,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
                 <View style={styles.deleteIntro}>
                   <Text style={styles.cardTitle}>Delete all account data</Text>
                   <Text style={styles.helperText}>
-                    Full account deletion is not available yet. When it is ready, it will remove the account and related cloud data.
+                    Full account deletion is unavailable in Beta 3. Use the separate cloud deletion controls above for supported backed-up records.
                   </Text>
                 </View>
                 <AppButton variant="outline" fullWidth disabled>

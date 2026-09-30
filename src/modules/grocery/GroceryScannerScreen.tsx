@@ -48,7 +48,7 @@ import { extractTextFromImage } from '@/services/ocr/ocrService';
 import type { OcrResult } from '@/services/ocr/ocr.types';
 
 const SAFETY_MESSAGE = COPY.disclaimers.grocery;
-const IMAGE_PRIVACY_MESSAGE = `${COPY.privacy.mockMode} ${COPY.privacy.imageOnline}`;
+const IMAGE_PRIVACY_MESSAGE = `${COPY.privacy.mockMode} Local photo reading creates sample text. If you choose Gemini image analysis, ${COPY.privacy.imageOnline.toLowerCase()}`;
 const GROCERY_IMAGE_OCR_NOTE =
   'Sample photo reading is available. Without Gemini image help, Japan Daily Buddy creates sample label text on your device.';
 const GEMINI_CONFIRMATION_MESSAGE = COPY.ai.confirmationText;
@@ -528,9 +528,16 @@ export function GroceryScannerScreen() {
       <InfoBanner title="Mock label help" description={SAFETY_MESSAGE} />
       {realAiEnabled ? (
         <InfoBanner
-          title="Text will be sent online"
-          description="Gemini AI can review text or images online after you confirm."
+          title="Gemini requests use online processing"
+          description={
+            requireConfirmationBeforeSending
+              ? 'Gemini sends pasted text or a selected image online only after you confirm each request.'
+              : 'Gemini sends pasted text or a selected image online when you tap a Gemini action. Your current setting does not show a separate confirmation.'
+          }
         />
+      ) : null}
+      {realAiEnabled && !geminiBackendAvailable ? (
+        <InfoBanner variant="warning" title="Gemini AI is unavailable" description={COPY.ai.unavailable} />
       ) : null}
       <InfoBanner title="Image privacy" description={IMAGE_PRIVACY_MESSAGE} />
 
@@ -549,7 +556,7 @@ export function GroceryScannerScreen() {
         <InfoBanner
           variant="success"
           title="Grocery scan saved"
-          description="You can find this mock label explanation in the Saved tab."
+          description={`You can find this ${analysisSource?.startsWith('gemini') ? 'Gemini result' : 'sample label explanation'} in the Saved tab.`}
         />
       ) : null}
 
@@ -557,7 +564,7 @@ export function GroceryScannerScreen() {
         <InfoBanner
           variant="warning"
           title="Already saved"
-          description="This mock grocery scan is already in your Saved tab."
+          description={`This ${analysisSource?.startsWith('gemini') ? 'Gemini result' : 'sample grocery scan'} is already in your Saved tab.`}
         />
       ) : null}
 
@@ -633,7 +640,11 @@ export function GroceryScannerScreen() {
               <View style={styles.geminiActionBlock}>
                 <AppButton
                   variant="secondary"
-                  accessibilityHint="Sends pasted Japanese grocery text to Gemini AI after confirmation"
+                  accessibilityHint={
+                    requireConfirmationBeforeSending
+                      ? 'Asks before sending pasted Japanese grocery text to Gemini AI'
+                      : 'Sends pasted Japanese grocery text to Gemini AI when tapped'
+                  }
                   onPress={() => void handleAnalyzeGemini()}
                   disabled={
                     !geminiBackendAvailable ||
@@ -694,7 +705,11 @@ export function GroceryScannerScreen() {
             <>
               <AppButton
                 variant="secondary"
-                accessibilityHint="Sends the selected grocery label image to Gemini AI after confirmation"
+                accessibilityHint={
+                  requireConfirmationBeforeSending
+                    ? 'Asks before sending the selected grocery label image to Gemini AI'
+                    : 'Sends the selected grocery label image to Gemini AI when tapped'
+                }
                 onPress={() => void handleAnalyzeGeminiImage()}
                 disabled={!geminiBackendAvailable || status === 'loading' || status === 'ocrLoading' || status === 'geminiLoading'}
                 style={styles.actionButton}>
@@ -715,7 +730,7 @@ export function GroceryScannerScreen() {
               />
               <Text style={styles.helperText}>
                 Selected from {selectedImage.source === 'camera' ? 'camera' : 'photo library'}.
-                Sample photo reading is available, and Gemini image help can use this photo after confirmation.
+                Sample photo reading stays local. Gemini image help sends this photo online when you choose it, with a separate prompt when confirmation is enabled.
               </Text>
               <AppButton
                 variant="outline"
@@ -781,9 +796,9 @@ export function GroceryScannerScreen() {
               title={analysisSource === 'gemini-image' ? COPY.ai.geminiImageResult : analysisSource === 'gemini-text' ? COPY.ai.geminiResult : COPY.ai.mockResult}
               description={
                 analysisSource === 'gemini-text'
-                  ? 'This result came from Gemini after you confirmed sending pasted text.'
+                  ? `This result came from Gemini using the pasted text${requireConfirmationBeforeSending ? ' after you confirmed the request' : ''}.`
                   : analysisSource === 'gemini-image'
-                  ? 'This result came from Gemini after you confirmed sending the selected image.'
+                  ? `This result came from Gemini using the selected image${requireConfirmationBeforeSending ? ' after you confirmed the request' : ''}.`
                   : 'This result was created locally with mock data.'
               }
             />

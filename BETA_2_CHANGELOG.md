@@ -2,60 +2,43 @@
 
 ## Beta 2 Summary
 
-Beta 2 is focused on real AI testing, cloud sync, privacy controls, and app stability. This build is still a private beta, so the main goal is to verify that the app feels reliable, clear, and safe to use before wider testing.
+Beta 2 introduced the optional online paths that continue into Beta 3. The app remained local-first and mock-first: guest mode and local sample helpers did not require online services.
 
-## New Since Beta 1
+## Added Since Beta 1
 
-- Gemini AI text analysis
-- Gemini AI image analysis
-- AI usage limits
-- AI history
-- Supabase Auth
-- Optional cloud backup
-- Sensitive backup controls
+- Gemini text and image analysis through a configured backend
+- Per-request AI usage limits and local AI/helper history
+- Supabase email/password authentication when configured
+- Optional cloud backup for supported low-risk categories
+- Separately enabled sensitive backup for document summaries, grocery scans, and AI history previews
 - Local data export
-- Local and cloud delete controls
+- Separate local, low-risk cloud, and sensitive cloud deletion controls
+
+## Important Clarifications
+
+- Gemini, authentication, and cloud backup are supported paths, but a build without their runtime configuration shows them as unavailable and continues in guest/mock mode.
+- Selecting or taking a photo is supported. Local photo reading still generates sample text; Gemini image analysis is the optional online image path.
+- Mock mode remains the default. Gemini runs only when the user chooses a Gemini action.
+- Gemini text or images are sent online after confirmation when confirmation is enabled. If a tester turns that setting off, tapping the Gemini action sends without a separate prompt.
+- Signing in does not upload every local record automatically. Only enabled backup categories can sync.
+- Sensitive backup remains off by default and each sensitive category has its own switch.
 
 ## Still Mock or Limited
 
-- Sample garbage data only
-- Train pass helper may still use mock or simple data
-- AI can make mistakes
-- OCR and image analysis should always be verified by the user
-- The app is still in private beta
+- Garbage guidance uses sample data and must be confirmed with the city or ward.
+- Local document/grocery photo reading is sample/mock OCR.
+- Train Pass Helper and Address Formatter are coming soon.
+- Gemini output can be incomplete or inaccurate and is not official advice.
+- Full account deletion is not available; the existing local and cloud deletion controls remain available.
 
-## What Testers Should Focus On
+## Tester Focus
 
-Please test these flows and report anything confusing or broken:
+- Mock results versus Gemini text/image results
+- Configured versus unavailable account/Gemini states
+- Sign-in and sign-out
+- Low-risk and sensitive backup consent
+- Manual sync, restore, export, and deletion
+- Image permissions and sample photo reading
+- Reminders and saved items
 
-- Sign in and sign out
-- Cloud sync
-- Document AI
-- Grocery AI
-- Privacy settings
-- Data export and delete
-- Reminders
-- Saved items
-
-## Known Limitations
-
-This section is for known issues and follow-up items during private beta.
-
-- AI results may be incomplete or inaccurate, especially for complex text or unclear images.
-- Sample data is still used for some helper modules.
-- Cloud sync behavior may differ depending on sign-in state, backup settings, and network availability.
-- OCR and image-based flows still depend on photo quality and device permissions.
-- Some modules remain intentionally simple while the beta focuses on stability and privacy.
-
-## Feedback Request
-
-Please report any of the following:
-
-- Crashes
-- Confusing screens
-- AI mistakes
-- Sync issues
-- Privacy concerns
-- Unclear labels
-
-Thanks for helping test Japan Daily Buddy Beta 2.
+Please report crashes, unclear source labels, AI mistakes, sync issues, privacy concerns, and configuration states that are described incorrectly.

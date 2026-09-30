@@ -58,7 +58,7 @@ export default function SignInScreen() {
           <InfoBanner
             variant="warning"
             title="Sign-in is unavailable"
-            description="Online sign-in is not available in this build yet. You can continue using guest mode."
+            description="Online sign-in is unavailable in this build or configuration. You can continue using guest mode."
           />
         ) : null}
 
@@ -99,7 +99,7 @@ export default function SignInScreen() {
       </AppCard>
 
       <Text style={styles.helperText}>
-        Your local data stays on this device. Signing in does not move your data to the cloud yet.
+        Signing in does not upload local data by itself. Cloud backup remains off until you enable a supported category in Settings.
       </Text>
     </ScreenContainer>
   );

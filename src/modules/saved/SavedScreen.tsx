@@ -489,6 +489,9 @@ export function SavedScreen() {
   const savedAddress = normalizeSavedAddress(storedAddress);
   const cloudSyncSettings = normalizeCloudSyncSettings(storedCloudSyncSettings);
   const beginnerMode = userProfile?.beginnerMode ?? true;
+  const savedPhraseBackupOn = Boolean(
+    savedPhraseSyncStatus?.isSignedIn && savedPhraseSyncSettings.syncSavedPhrases,
+  );
   const aiHistorySyncStatus: AiHistorySyncStatus = !user
     ? 'local-only'
     : !cloudSyncSettings.enabled
@@ -719,18 +722,18 @@ export function SavedScreen() {
           }
         />
         <InfoBanner
-          variant={savedPhraseSyncSettings.syncSavedPhrases ? 'success' : 'info'}
+          variant={savedPhraseBackupOn ? 'success' : 'info'}
           title={
             !savedPhraseSyncStatus?.isSignedIn
               ? 'Guest mode'
-              : savedPhraseSyncSettings.syncSavedPhrases
+              : savedPhraseBackupOn
               ? 'Cloud backup on'
               : 'Local only'
           }
           description={
             !savedPhraseSyncStatus?.isSignedIn
               ? 'Sign in to enable optional cloud backup.'
-              : savedPhraseSyncSettings.syncSavedPhrases
+            : savedPhraseBackupOn
               ? beginnerMode
                 ? 'Saved phrases can sync to your account.'
                 : 'Saved phrases can sync to your Supabase account.'
@@ -741,7 +744,7 @@ export function SavedScreen() {
         />
         <Text style={styles.helperText}>
           {savedPhraseSyncStatus?.notice ??
-            'Saved phrases are stored on this device. They will sync when cloud backup is available.'}
+            'Saved phrases are stored on this device first and sync only when account backup is configured and enabled.'}
         </Text>
         {savedPhraseSyncSettings.lastSavedPhraseSyncedAt ? (
           <Text style={styles.helperText}>
@@ -752,7 +755,7 @@ export function SavedScreen() {
           {isLoadingSavedPhraseSync || isSavingSavedPhraseSync ? (
             <ActivityIndicator color={Colors.light.primary} />
           ) : null}
-          {savedPhraseSyncSettings.syncSavedPhrases ? (
+          {savedPhraseBackupOn ? (
             <AppButton variant="outline" onPress={() => void syncSavedPhrasesNow()}>
               Sync now
             </AppButton>
@@ -834,14 +837,14 @@ export function SavedScreen() {
               <Text style={styles.cardTitle}>{aiHistorySyncStatusLabel}</Text>
             </View>
             <StatusBadge
-              label={cloudSyncSettings.syncAiHistoryPreviews ? 'Cloud backed up' : 'Local only'}
-              tone={cloudSyncSettings.syncAiHistoryPreviews ? 'success' : 'neutral'}
+              label={aiHistorySyncStatus === 'on' ? 'Cloud backup on' : 'Local first'}
+              tone={aiHistorySyncStatus === 'on' ? 'success' : 'neutral'}
             />
           </View>
           <Text style={styles.cardDescription}>
             {beginnerMode
-              ? 'AI history is stored on this device and can sync later.'
-              : 'AI history is stored on this device. It will sync when cloud backup is available.'}
+              ? 'AI history is stored on this device first. Preview backup is optional.'
+              : 'AI history is stored on this device first. Only short previews can be backed up when every required setting is enabled.'}
           </Text>
           <Text style={styles.cardDescription}>
             {aiHistorySyncStatus === 'local-only'
@@ -851,8 +854,8 @@ export function SavedScreen() {
                 : aiHistorySyncStatus === 'sensitive-off'
                   ? 'Sensitive backup off. AI history stays local-only.'
                   : aiHistorySyncStatus === 'on'
-                    ? 'Sensitive backup on. AI history preview sync can run when enabled.'
-                    : 'Cloud backup is on.'}
+                    ? 'AI history preview backup is enabled. Tap Sync now to upload or restore previews.'
+                    : 'Sensitive backup is on, but AI history preview backup is off.'}
           </Text>
           {lastAiHistoryPreviewSyncedAt ? (
             <Text style={styles.metaText}>
@@ -891,8 +894,8 @@ export function SavedScreen() {
             ))}
           </View>
           <InfoBanner
-            title="Local-only history"
-            description="AI history is stored locally on this device. Full images and private access details are not stored."
+            title="Stored locally first"
+            description="AI history is stored on this device first. Optional cloud backup includes previews only; full images and private access details are not stored."
           />
           <View style={styles.historyActionRow}>
             <AppButton
@@ -1129,12 +1132,12 @@ export function SavedScreen() {
                   <Text style={styles.cardTitle}>{grocerySyncStatusLabel}</Text>
                 </View>
                 <StatusBadge
-                  label={cloudSyncSettings.syncGroceryScans ? 'Cloud backed up' : 'Local only'}
-                  tone={cloudSyncSettings.syncGroceryScans ? 'success' : 'neutral'}
+                  label={grocerySyncStatus === 'on' ? 'Cloud backup on' : 'Local first'}
+                  tone={grocerySyncStatus === 'on' ? 'success' : 'neutral'}
                 />
               </View>
               <Text style={styles.cardDescription}>
-                Saved grocery scans are stored on this device. They will sync when cloud backup is available.
+                Saved grocery scans are stored on this device first. Their backup is optional and treated as sensitive.
               </Text>
               <Text style={styles.cardDescription}>
                 {grocerySyncStatus === 'local-only'
@@ -1144,8 +1147,8 @@ export function SavedScreen() {
                     : grocerySyncStatus === 'sensitive-off'
                       ? 'Sensitive backup off. Grocery scans stay local-only.'
                       : grocerySyncStatus === 'on'
-                        ? 'Sensitive backup on. Grocery scan sync can run when enabled.'
-                        : 'Cloud backup is on.'}
+                        ? 'Grocery scan backup is enabled. Tap Sync now to upload or restore saved scans.'
+                        : 'Sensitive backup is on, but grocery scan backup is off.'}
               </Text>
               {lastGroceryScanSyncedAt ? (
                 <Text style={styles.metaText}>
@@ -1333,12 +1336,8 @@ export function SavedScreen() {
       </SavedSectionShell>
 
       <InfoBanner
-        title="On-device only"
-        description={
-          beginnerMode
-            ? 'Saved phrases, summaries, scans, and local app data stay on this device for now.'
-            : 'Saved phrases, document summaries, grocery scans, and local app data stay on this device for now and are cleared by Delete Local Data in Settings.'
-        }
+        title="Stored locally first"
+        description="Saved items remain available on this device. Only categories you explicitly enable are also backed up, and full document or grocery images are not synced."
       />
     </ScreenContainer>
   );

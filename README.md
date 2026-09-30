@@ -1,8 +1,23 @@
-# Japan Daily Buddy MVP
+# Japan Daily Buddy Beta
 
-Japan Daily Buddy is a React Native + Expo MVP for foreigners, especially Filipinos, who are moving to or living in Japan.
+Japan Daily Buddy is a React Native + Expo mobile assistant for foreigners, especially Filipinos, who are moving to or living in Japan.
 
-The app is designed as a practical daily-life assistant for Japan. It includes mock-first modules for trash schedules, train commuter pass checking, Japanese document help, conversation help, expense tracking, emergency preparation, apartment move-in tasks, address formatting, clinic phrases, grocery label scanning, and work phrase practice.
+The shipped beta is local-first and mock-first. Core tools and saved data work without signing in. Gemini text/image analysis and Supabase account/cloud backup are optional paths that appear only when the build is configured for them. Train Pass Helper and Address Formatter remain Coming soon.
+
+## Current Capability Matrix
+
+| Capability | Shipped behavior | Default / requirement |
+| --- | --- | --- |
+| Local tools and saved data | Profile, expenses, reminders, checklists, phrases, document summaries, grocery scans, and helper history are stored on the device first | Available in guest mode |
+| Mock helpers | Document, grocery, conversation, clinic, and work helpers can create labeled sample results | Default; no account required |
+| Camera and photo picker | Users can choose or take document/grocery photos | Device support and permission required |
+| Local photo reading | Creates labeled sample Japanese text; it does not read the actual image | Default image fallback |
+| Gemini text/image analysis | Sends the selected text or image to the configured online Gemini backend through an explicit Gemini action | Off by default; backend, network, and quota required |
+| Gemini confirmation | Asks before each online request by default; if disabled, tapping a Gemini action sends without a separate prompt | User-controlled setting |
+| Account and cloud backup | Supports configured Supabase email/password auth and opt-in backup for selected categories | Supabase configuration, sign-in, and category opt-in required |
+| Sensitive backup | Can back up saved document summaries, grocery scans, and AI history previews | Off by default; global backup, sensitive consent, and a category switch required |
+| Full images in cloud backup | Not uploaded by document/grocery backup | Intentionally excluded |
+| Full account deletion | Not available in Beta 3; local and cloud record deletion controls are separate | Intentional limitation |
 
 ## Tech Stack
 
@@ -10,7 +25,9 @@ The app is designed as a practical daily-life assistant for Japan. It includes m
 - TypeScript
 - Expo Router
 - AsyncStorage for local-first data
-- Mock AI services for MVP screens
+- Mock helper services plus an optional Gemini backend client
+- Optional Supabase authentication and category-based cloud backup
+- Expo Image Picker and local notifications
 - Clean reusable components
 
 ## Project Structure
@@ -23,7 +40,7 @@ src/
   data/                Mock data and module definitions
   hooks/               Reusable hooks
   modules/             Feature modules/screens
-  services/            Mock AI services and future API services
+  services/            Storage, mock helpers, Gemini API, auth, sync, media, OCR, and notifications
   types/               Shared TypeScript types
   utils/               Storage, date, and ID helpers
 ```
@@ -321,7 +338,7 @@ We’ll help summarize it in simple English or Taglish.
 Add a privacy note:
 
 ```txt
-For the MVP, this uses mock results. Later, ask for confirmation before sending documents to AI.
+Mock mode creates a sample result on this device. Gemini is optional and sends the text or image online only when you choose a Gemini action. Confirmation is on by default.
 ```
 
 #### Clinic Helper
@@ -437,9 +454,11 @@ Step-by-step screens
 
 The goal is to make Japan Daily Buddy feel like a **friendly daily-life companion for foreigners in Japan**, especially Filipinos who need practical help with daily tasks.
 
-## Suggested System Design
+## Current System Design and Roadmap Notes
 
-The MVP should use a **local-first mobile architecture**. This means the app works even without an internet connection, saves important user data on the device first, and only uses cloud services later when the user enables sync, OCR, AI translation, or account features.
+The app uses a **local-first mobile architecture**. It works without an account, saves app data on the device first, and uses configured online services only after the user enables and invokes them.
+
+The phase sections below preserve the original product roadmap. Phases 1–4 now contain shipped capabilities; they are historical implementation guidance, not statements that AI, image selection, authentication, or cloud backup are still unimplemented. The capability matrix above is the source of truth for the current beta.
 
 ### High-Level Architecture
 
@@ -452,23 +471,23 @@ The MVP should use a **local-first mobile architecture**. This means the app wor
 │  Expo Router screens, tabs, stack routes     │
 ├─────────────────────────────────────────────┤
 │               Feature Modules               │
-│  Dashboard, Garbage, Expenses, Clinic, OCR   │
+│  Dashboard, Garbage, Expenses, Clinic, Media │
 │  Conversation, Emergency, Move-in, Settings  │
 ├─────────────────────────────────────────────┤
 │             Shared App Layer                 │
 │  UI components, hooks, constants, types      │
 ├─────────────────────────────────────────────┤
 │              Service Layer                   │
-│  Storage service, mock AI service, future    │
-│  OCR service, notification service, API      │
+│  Storage, mock helpers, Gemini API, media     │
+│  notifications, Supabase auth and sync       │
 ├─────────────────────────────────────────────┤
 │                Data Layer                    │
-│  AsyncStorage first, mock data, future       │
-│  Supabase sync, city trash database          │
+│  AsyncStorage first, mock/sample data         │
+│  optional Supabase backup                    │
 └─────────────────────────────────────────────┘
 ```
 
-### Recommended MVP Architecture
+### Current Beta Architecture
 
 ```txt
 User
@@ -492,13 +511,13 @@ Services
  │
  ├─ storage.ts for AsyncStorage
  │
- ├─ mockAi.ts for fake AI responses
+ ├─ mockAi.ts for local sample responses
  │
- ├─ future notification service
+ ├─ aiClient.ts for configured Gemini requests
  │
- ├─ future OCR/camera service
+ ├─ image picker and sample OCR services
  │
- └─ future Supabase API service
+ └─ Supabase auth and category sync services
  │
  ▼
 Local Device Storage
@@ -507,11 +526,11 @@ Local Device Storage
 
 ### Core Design Principle
 
-For the first MVP, avoid building a heavy backend too early. Keep the app useful even with mock data and local storage.
+Keep the app useful with local data and sample helpers even when optional online services are unavailable.
 
 Recommended approach:
 
-### Phase 1: Offline Local-First MVP
+### Roadmap Phase 1: Offline Local-First MVP (shipped foundation)
 
 **Goal:** Make the app useful without internet, login, real AI, OCR, or Supabase. The user should be able to open the app and get practical help immediately.
 
@@ -559,14 +578,14 @@ Recommended approach:
      - Garbage helper with mock city rules
    - Each module should have loading, empty, and saved states.
 
-5. **Mock AI modules**
-   - Keep document helper, conversation helper, clinic helper, grocery label scanner, and work phrase practice using mock AI services.
-   - Display clear MVP notes such as: “This is a sample result for now.”
-   - Prepare result UI so real AI can replace mock output later without redesigning the screen.
+5. **Mock helper baseline**
+   - Keep document, conversation, clinic, grocery, and work sample helpers available without online services.
+   - Label sample results clearly.
+   - Preserve the same result UI when an optional Gemini result is selected.
 
-**Data storage:**
+**Historical Phase 1 data storage:**
 
-- Use `AsyncStorage` only.
+- Use `AsyncStorage` as the local source of truth.
 - Use centralized storage keys from `src/constants/storageKeys.ts`.
 - Use hooks like `useStoredState`, `useChecklist`, and `useExpenses` to avoid repeating storage logic inside screens.
 
@@ -579,15 +598,12 @@ Recommended approach:
 - Expenses, checklists, saved address, and settings persist after closing the app.
 - `npm run typecheck` passes.
 
-**Avoid in this phase:**
+**Historical Phase 1 boundaries:**
 
-- Do not add Supabase yet.
-- Do not add real OpenAI calls yet.
-- Do not add paid OCR APIs yet.
-- Do not add push notifications yet.
+- Supabase, online AI, paid OCR, and push services were deferred during the initial foundation work. Optional Supabase/Gemini paths and local notifications have since shipped as described above.
 - Do not overbuild admin panels or backend services.
 
-### Phase 2: Device Features MVP
+### Roadmap Phase 2: Device Features MVP (shipped foundation)
 
 **Goal:** Add useful phone features while still keeping the app mostly local-first.
 
@@ -640,22 +656,18 @@ Recommended approach:
 - Do not require account creation.
 - Do not make notifications too frequent or annoying.
 
-### Phase 3: Secure Smart MVP
+### Roadmap Phase 3: Secure Smart MVP (Gemini path shipped; sample OCR retained)
 
-**Goal:** Replace mock AI and mock OCR with real AI/OCR through a secure backend layer.
+**Historical goal:** Add optional online intelligence through a secure backend while preserving local sample fallbacks. Gemini text/image analysis is shipped; local photo reading remains intentionally sample/mock OCR.
 
 **Main focus:** Add intelligence without exposing API keys or sending private user data without consent.
 
-**What to build:**
+**What shipped from this phase:**
 
 1. **Backend or Supabase Edge Functions**
-   - Add a secure backend layer for AI requests.
-   - Recommended function names:
-     - `call-openai`
-     - `ocr-document`
-     - `translate-phrase`
-     - `analyze-grocery-label`
-   - The mobile app should call your backend, not OpenAI or Google Vision directly.
+   - A secure backend layer handles Gemini requests.
+   - Current functions cover document text/image, grocery text/image, conversation, clinic, and work helpers.
+   - The mobile app calls the backend and never stores the Gemini secret.
 
 2. **Real document helper**
    - Extract Japanese text from an image or pasted text.
@@ -699,9 +711,9 @@ Recommended approach:
 - Do not replace emergency, medical, legal, or immigration advice with AI-only answers.
 - Do not save sensitive AI history to the cloud without user consent.
 
-### Phase 4: Cloud Sync and Account MVP
+### Roadmap Phase 4: Cloud Sync and Account MVP (shipped when configured)
 
-**Goal:** Let users back up and sync important data across devices.
+**Historical goal:** Let users opt into account-backed data categories while keeping the app usable without login.
 
 **Main focus:** Add accounts only after the local app is already useful.
 
@@ -747,7 +759,7 @@ Recommended approach:
 - Do not sync sensitive document or clinic content by default.
 - Do not make the app dependent on internet connection.
 
-### Phase 5: Japan-Specific Data and Personalization
+### Roadmap Phase 5: Japan-Specific Data and Personalization (ongoing)
 
 **Goal:** Make the app more useful for real daily life in Japan by adding better local data and Filipino-friendly guidance.
 
@@ -848,8 +860,8 @@ Requirements:
 - Keep AsyncStorage local-first.
 - Use the existing design system colors.
 - Use reusable components from src/components.
-- Do not add Supabase.
-- Do not add real AI.
+- Preserve current Supabase/Gemini behavior unless the task explicitly changes it.
+- Keep mock mode and guest mode available.
 - Do not install unnecessary dependencies.
 - Run npm run typecheck and fix errors.
 - Summarize changed files.
@@ -1134,25 +1146,25 @@ Screen displays result
 Optional: save result to local AI history
 ```
 
-### Example: Future OCR + AI Flow
+### Example: Current Photo and Gemini Paths
 
 ```txt
-User scans document or grocery label
+User selects or takes a document/grocery photo
   ↓
-Camera / image picker gets image URI
+Mock action creates labeled sample text locally
   ↓
-OCR service extracts Japanese text
+Optional alternative: user chooses Gemini image analysis
   ↓
-AI service summarizes or translates text
+App asks for confirmation when that setting is enabled
   ↓
-Result is displayed in simple English or Taglish
+Configured backend sends the selected image to Gemini
   ↓
-Result can be saved locally or synced later
+Result is labeled by source and saved locally first
 ```
 
-## Future Backend Design with Supabase
+## Current Optional Backend Design with Supabase
 
-Supabase should be optional in the MVP. Add it only when you need login, backup, sync, or real API protection.
+Supabase remains optional. When configured, it provides authentication, selected-category backup, and the protected Gemini function path. Without it, guest/local use remains available.
 
 ```txt
 Mobile App
@@ -1168,10 +1180,10 @@ Supabase Database
   └─ ai_history
   ↓
 Supabase Edge Functions
-  ├─ call-openai
-  ├─ ocr-document
-  ├─ translate-phrase
-  └─ analyze-grocery-label
+  ├─ ai-document-summary / ai-document-image
+  ├─ ai-grocery-label / ai-grocery-image
+  ├─ ai-conversation-help / ai-clinic-phrase
+  └─ ai-work-phrase
 ```
 
 ### Suggested Supabase Tables
@@ -1249,14 +1261,14 @@ ai_history
 
 Because the app may handle addresses, documents, expenses, clinic phrases, and personal life information, keep privacy simple but intentional.
 
-Recommended MVP rules:
+Current beta rules:
 
-- Do not require login for the first MVP.
-- Keep user data on-device using AsyncStorage.
-- Do not send document images or personal text to real AI services until the user clearly confirms.
-- Add a privacy notice before enabling real AI features.
+- Do not require login.
+- Store app data on-device first using AsyncStorage.
+- Send text or images to Gemini only through an explicit Gemini action; ask first when confirmation is enabled.
+- Keep clear privacy text beside Gemini settings and actions.
 - Never store API keys inside the mobile app.
-- Use Supabase Edge Functions or your own backend to call OpenAI, Google Vision, or other paid APIs.
+- Use Supabase Edge Functions or another protected backend for Gemini and any future external providers.
 - Add a “Delete local data” button in Settings.
 - Add module-level disclaimers for medical, legal, immigration, and emergency content.
 
@@ -1275,11 +1287,10 @@ Works offline:
 - Previously saved AI results
 - Cached trash settings
 
-Needs internet later:
+Needs internet when used:
 
-- Real AI translation
-- OCR cloud services
-- Cloud sync
+- Gemini text/image analysis
+- Account authentication and enabled cloud backup
 - Updated trash rules
 - Train fare data
 - Exchange rate updates
@@ -1387,7 +1398,7 @@ Before releasing publicly:
 - Keep API keys out of the app bundle.
 - Use backend/Edge Functions for sensitive API calls.
 
-## Suggested AI Integration Design
+## Current AI Integration Design
 
 Do not call AI providers directly from the React Native app in production. Use a backend layer.
 
@@ -1397,9 +1408,7 @@ React Native App
 Supabase Edge Function / Node.js API
   ↓
 AI Provider
-  ├─ OpenAI for translation, summaries, and replies
-  ├─ Google Vision or ML Kit for OCR
-  └─ Optional speech-to-text provider
+  └─ Gemini for configured text and image analysis
   ↓
 Return safe structured JSON response
   ↓
@@ -1423,7 +1432,9 @@ export type DocumentAiResult = {
 };
 ```
 
-## Suggested API Contract for Future Backend
+## Roadmap API Contract Notes
+
+The live beta uses the Supabase Edge Function contracts under `supabase/functions/`. The generic contract below is retained as design history and should not be treated as the current wire format.
 
 ```txt
 POST /ai/document-summary
@@ -1473,30 +1484,30 @@ Local-first Expo app
   + modular feature folders
   + reusable shared UI
   + AsyncStorage repository layer
-  + mock AI service for MVP
-  + optional Supabase-ready service layer
-  + backend-only AI calls later
+  + local sample/mock helper service
+  + optional Supabase auth and category backup
+  + backend-only Gemini text/image calls
   + privacy-first user data handling
 ```
 
 This keeps the MVP simple enough to build quickly, but structured enough to grow into a real product.
 
 
-## Included MVP Modules
+## Included Beta Modules
 
 1. Japan Life Dashboard
 2. Garbage Sorting and Collection Reminder
-3. Train Fare and Commuter Pass Helper
-4. Japanese Document Translator / Summarizer mock
-5. Japanese Conversation Helper mock
+3. Train Pass Helper (Coming soon)
+4. Japanese Document Helper (mock/sample default, optional Gemini)
+5. Japanese Conversation Helper (mock default, optional Gemini)
 6. Japan Expense Tracker
 7. Emergency and Disaster Preparedness
 8. Apartment Move-in Checklist
-9. Japanese Address Formatter
+9. Japanese Address Formatter (Coming soon)
 10. Clinic Visit Helper
-11. Conbini and Grocery Label Scanner mock
-12. Part-Time Job / Work Phrase Practice
-13. Settings / developer notes
+11. Conbini and Grocery Label Scanner (sample default, optional Gemini)
+12. Part-Time Job / Work Phrase Practice (mock default, optional Gemini)
+13. Settings, account, backup, privacy, export, and deletion controls
 
 ## Installation
 
@@ -1519,25 +1530,24 @@ npm run web
 npm run typecheck
 ```
 
-## Local Storage
+## Local-First Storage
 
-The MVP uses AsyncStorage through:
+The beta uses AsyncStorage through:
 
 ```txt
-src/utils/storage.ts
+src/services/storage/storage.ts
 src/hooks/useStoredState.ts
 ```
 
 Examples of stored data:
 
 - Garbage city and trash categories
-- Train pass calculator inputs
 - Expenses and exchange rate
 - Emergency checklist
 - Move-in checklist
 - Saved address profile
 
-## Mock AI Services
+## Helper and Online AI Services
 
 Mock AI functions are located in:
 
@@ -1552,24 +1562,16 @@ Current mock functions:
 - `mockGenerateClinicPhrase()`
 - `mockAnalyzeGroceryLabel()`
 
-Replace these later with real services such as:
-
-- OpenAI API
-- Google Vision API
-- Google ML Kit
-- Expo Speech / audio recording
-- Supabase Edge Functions
+These remain the offline/default sample implementations. `src/services/api/aiClient.ts` provides the optional Gemini text/image path through configured backend functions. `src/services/ocr/ocrService.ts` currently returns sample text locally and must not be described as real OCR.
 
 ## Suggested Next Steps
 
-1. Add real camera/photo picker for document and grocery scanning.
-2. Add OCR using Google ML Kit or Vision API.
-3. Add OpenAI API for document summaries and phrase generation.
-4. Add notification reminders for trash day and move-in tasks.
-5. Add Supabase auth and cloud sync.
-6. Add city/ward-specific trash data.
-7. Add Japanese localization and Taglish onboarding.
+1. Replace sample photo reading with verified OCR while preserving the current source labels and consent boundary.
+2. Add verified city/ward-specific garbage data.
+3. Implement Train Pass Helper and Address Formatter.
+4. Add full account deletion with an explicit confirmation and recovery policy.
+5. Expand Japanese localization and Taglish onboarding.
 
 ## Notes
 
-This is intentionally simple and MVP-first. It is not a production app yet. The goal is to give you a clean foundation that you can open in VS Code or Codex and extend module by module.
+This is a private beta, not a production release. Local/mock paths remain the dependable baseline; optional online paths must be tested against the exact build configuration before tester distribution.

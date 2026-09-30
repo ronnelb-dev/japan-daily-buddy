@@ -13,7 +13,7 @@ import { useAuth } from '@/hooks/useAuth';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
-  const { resetPassword } = useAuth();
+  const { resetPassword, authAvailable } = useAuth();
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -48,6 +48,13 @@ export default function ForgotPasswordScreen() {
       />
 
       <AppCard style={styles.card}>
+        {!authAvailable ? (
+          <InfoBanner
+            variant="warning"
+            title="Password reset is unavailable"
+            description="Online accounts are unavailable in this build or configuration. Local app data is unaffected."
+          />
+        ) : null}
         {error ? <InfoBanner variant="danger" title="Reset problem" description={error} /> : null}
         {message ? <InfoBanner variant="success" title="Check your email" description={message} /> : null}
 

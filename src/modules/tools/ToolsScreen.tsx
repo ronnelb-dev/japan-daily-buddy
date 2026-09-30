@@ -110,7 +110,7 @@ const TOOL_SECTIONS: ToolSection[] = [
       {
         id: 'document',
         title: 'Document Helper',
-        description: 'Paste Japanese text and get a safe mock summary.',
+        description: 'Get local sample help, with optional Gemini text or image analysis.',
         href: '/document' as Href,
         status: 'ready',
         icon: {

@@ -13,7 +13,7 @@ import { useAuth } from '@/hooks/useAuth';
 
 export default function SignUpScreen() {
   const router = useRouter();
-  const { signUp } = useAuth();
+  const { signUp, authAvailable } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -54,6 +54,13 @@ export default function SignUpScreen() {
       />
 
       <AppCard style={styles.card}>
+        {!authAvailable ? (
+          <InfoBanner
+            variant="warning"
+            title="Account creation is unavailable"
+            description="Online accounts are unavailable in this build or configuration. You can continue using guest mode."
+          />
+        ) : null}
         {error ? <InfoBanner variant="danger" title="Sign up problem" description={error} /> : null}
         {message ? <InfoBanner variant="success" title="Check your email" description={message} /> : null}
 
@@ -89,7 +96,7 @@ export default function SignUpScreen() {
       </AppCard>
 
       <Text style={styles.helperText}>
-        Cloud sync is not enabled yet. This only creates a login for future account support.
+        Creating an account does not upload local data by itself. Cloud backup is optional and must be enabled separately in Settings.
       </Text>
     </ScreenContainer>
   );
