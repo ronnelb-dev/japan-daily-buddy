@@ -46,6 +46,18 @@
           "photosPermission": "Japan Daily Buddy uses a photo you choose for local sample help, or for optional Gemini image analysis only when you request it.",
           "cameraPermission": "Japan Daily Buddy uses a photo you take for local sample help, or for optional Gemini image analysis only when you request it."
         }
+      ],
+      "expo-image",
+      "expo-web-browser",
+      "expo-font",
+      "expo-status-bar",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "enableSceneSupport": true
+          }
+        }
       ]
     ],
     "experiments": {

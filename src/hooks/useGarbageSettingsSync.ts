@@ -21,6 +21,7 @@ export function useGarbageSettingsSync() {
     STORAGE_KEYS.CLOUD_SYNC_SETTINGS,
     createDefaultCloudSyncSettings(),
   );
+  const reloadStoredSyncSettings = storedSyncSettings.reload;
   const [status, setStatus] = useState<
     Awaited<ReturnType<typeof getGarbageSettingsSyncStatus>> | null
   >(null);
@@ -38,6 +39,7 @@ export function useGarbageSettingsSync() {
     setError(null);
 
     try {
+      await reloadStoredSyncSettings();
       const nextStatus = await getGarbageSettingsSyncStatus();
       setStatus(nextStatus);
     } catch (caughtError) {
@@ -49,7 +51,7 @@ export function useGarbageSettingsSync() {
     } finally {
       setIsRefreshing(false);
     }
-  }, []);
+  }, [reloadStoredSyncSettings]);
 
   useEffect(() => {
     void refresh();

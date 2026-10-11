@@ -450,18 +450,7 @@ export function SavedScreen() {
   } = useAiHistory();
   const { value: storedCloudSyncSettings } = useStoredState<CloudSyncSettings>(
     STORAGE_KEYS.CLOUD_SYNC_SETTINGS,
-    {
-      enabled: false,
-      syncExpenses: false,
-      syncSavedPhrases: false,
-      syncGarbageSettings: false,
-      syncSensitiveData: false,
-      syncDocumentSummaries: false,
-      syncGroceryScans: false,
-      syncAiHistoryPreviews: false,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    },
+    createDefaultCloudSyncSettings(),
   );
   const {
     status: savedPhraseSyncStatus,

@@ -3,6 +3,7 @@ export type CloudSyncSettings = {
   syncExpenses: boolean;
   syncSavedPhrases: boolean;
   syncGarbageSettings: boolean;
+  syncProfileSettings: boolean;
   syncSensitiveData: boolean;
   syncDocumentSummaries: boolean;
   syncGroceryScans: boolean;
@@ -10,6 +11,7 @@ export type CloudSyncSettings = {
   lastExpenseSyncedAt?: string;
   lastSavedPhraseSyncedAt?: string;
   lastGarbageSettingsSyncedAt?: string;
+  lastProfileSettingsSyncedAt?: string;
   lastDocumentSummarySyncedAt?: string;
   lastGroceryScanSyncedAt?: string;
   lastAiHistoryPreviewSyncedAt?: string;
@@ -23,6 +25,7 @@ export function createDefaultCloudSyncSettings(now = new Date().toISOString()): 
     syncExpenses: false,
     syncSavedPhrases: false,
     syncGarbageSettings: false,
+    syncProfileSettings: false,
     syncSensitiveData: false,
     syncDocumentSummaries: false,
     syncGroceryScans: false,
@@ -51,6 +54,7 @@ export function normalizeCloudSyncSettings(value: unknown): CloudSyncSettings {
     syncExpenses: value.syncExpenses === true,
     syncSavedPhrases: value.syncSavedPhrases === true,
     syncGarbageSettings: value.syncGarbageSettings === true,
+    syncProfileSettings: value.syncProfileSettings === true,
     syncSensitiveData: value.syncSensitiveData === true,
     syncDocumentSummaries: value.syncDocumentSummaries === true,
     syncGroceryScans: value.syncGroceryScans === true,
@@ -76,6 +80,11 @@ export function normalizeCloudSyncSettings(value: unknown): CloudSyncSettings {
         : typeof value.lastSyncedAt === 'string' && !Number.isNaN(Date.parse(value.lastSyncedAt))
         ? value.lastSyncedAt
         : undefined,
+    lastProfileSettingsSyncedAt:
+      typeof value.lastProfileSettingsSyncedAt === 'string' &&
+      !Number.isNaN(Date.parse(value.lastProfileSettingsSyncedAt))
+        ? value.lastProfileSettingsSyncedAt
+        : undefined,
     lastDocumentSummarySyncedAt:
       typeof value.lastDocumentSummarySyncedAt === 'string' &&
       !Number.isNaN(Date.parse(value.lastDocumentSummarySyncedAt))
@@ -100,4 +109,25 @@ export function normalizeCloudSyncSettings(value: unknown): CloudSyncSettings {
     createdAt: normalizeTimestamp(value.createdAt, defaults.createdAt),
     updatedAt: normalizeTimestamp(value.updatedAt, defaults.updatedAt),
   };
+}
+
+export type CloudSyncCategory =
+  | 'syncExpenses'
+  | 'syncSavedPhrases'
+  | 'syncGarbageSettings'
+  | 'syncProfileSettings';
+
+export function hasEnabledCloudSyncCategory(settings: CloudSyncSettings): boolean {
+  return settings.syncExpenses || settings.syncSavedPhrases || settings.syncGarbageSettings ||
+    settings.syncProfileSettings || settings.syncSensitiveData || settings.syncDocumentSummaries ||
+    settings.syncGroceryScans || settings.syncAiHistoryPreviews;
+}
+
+export function withCloudSyncCategory(
+  settings: CloudSyncSettings,
+  category: CloudSyncCategory,
+  enabled: boolean,
+): CloudSyncSettings {
+  const next = { ...settings, [category]: enabled, updatedAt: new Date().toISOString() };
+  return { ...next, enabled: enabled || hasEnabledCloudSyncCategory(next) };
 }

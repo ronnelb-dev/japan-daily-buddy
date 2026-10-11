@@ -1,7 +1,7 @@
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import type { StorageKey } from '@/constants/storageKeys';
 import { normalizeAiHistory, type AiHistoryItem } from '@/types/aiHistory';
-import { normalizeCloudSyncSettings, type CloudSyncSettings } from '@/types/cloudSync';
+import { hasEnabledCloudSyncCategory, normalizeCloudSyncSettings, type CloudSyncSettings } from '@/types/cloudSync';
 import { normalizeReminderSettings, type ReminderSettings } from '@/types/reminders';
 import { normalizeSavedDocumentSummaries } from '@/hooks/useSavedDocumentSummaries';
 import { normalizeSavedGroceryScans } from '@/hooks/useSavedGroceryScans';
@@ -11,13 +11,16 @@ import { normalizeStoredGarbageSettings, type GarbageSettingsRecord } from '@/ty
 import type { SavedDocumentSummary } from '@/modules/document/document.types';
 import type { SavedGroceryScan } from '@/modules/grocery/grocery.types';
 import type { UserProfile } from '@/types/user';
-import { readStoredValue, removeStoredValue } from '@/services/storage/storage';
+import { deleteAllAppData, readStoredValue, removeStoredValue, writeStoredValue } from '@/services/storage/storage';
 import { deleteCloudAiHistoryPreviews } from '@/services/sync/aiHistorySyncService';
 import { deleteCloudDocumentSummaries } from '@/services/sync/documentSummarySyncService';
 import { deleteCloudExpenses } from '@/services/sync/expenseSyncService';
 import { deleteCloudGarbageSettings } from '@/services/sync/garbageSettingsSyncService';
 import { deleteCloudGroceryScans } from '@/services/sync/groceryScanSyncService';
 import { deleteCloudSavedPhrases } from '@/services/sync/savedPhraseSyncService';
+import { deleteCloudProfileSettings } from '@/services/sync/syncService';
+import { cancelAllNotifications } from '@/services/notifications/notificationService';
+import { supabase } from '@/services/supabase/supabaseClient';
 
 export const PRIVACY_EXPORT_VERSION = '1';
 
@@ -37,6 +40,17 @@ export type PrivacyLocalDataCategory =
 export type PrivacyActionResult =
   | { ok: true }
   | { ok: false; error: string };
+
+async function attemptCloudDeletion(
+  action: () => Promise<{ ok: boolean; error?: string }>,
+): Promise<PrivacyActionResult> {
+  try {
+    const result = await action();
+    return result.ok ? { ok: true } : { ok: false, error: result.error ?? 'Cloud deletion failed.' };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Cloud deletion failed.' };
+  }
+}
 
 export type PrivacyExportPayload = {
   app: 'Japan Daily Buddy';
@@ -110,10 +124,10 @@ const LOCAL_DATA_STORAGE_KEYS: Record<PrivacyLocalDataCategory, StorageKey> = {
 export async function buildPrivacyExportPayload(): Promise<PrivacyExportPayload> {
   const [
     profileValue,
+    garbageSettingsValue,
     reminderValue,
     aiSettingsValue,
     cloudSyncValue,
-    garbageSettingsValue,
     expensesValue,
     phrasesValue,
     documentSummariesValue,
@@ -159,37 +173,71 @@ export async function deleteLocalDataCategory(category: PrivacyLocalDataCategory
 }
 
 export async function deleteAllLocalPrivacyData() {
-  const localKeys = Object.values(LOCAL_DATA_STORAGE_KEYS);
-
-  await Promise.all(localKeys.map((key) => removeStoredValue(key)));
+  await cancelAllNotifications();
+  if (supabase) {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    if (data.session) {
+      const result = await supabase.auth.signOut({ scope: 'local' });
+      if (result.error) throw result.error;
+    }
+  }
+  await deleteAllAppData();
 }
 
 export async function deleteCloudBackupData(): Promise<PrivacyActionResult> {
   const results = await Promise.all([
-    deleteCloudExpenses(),
-    deleteCloudSavedPhrases(),
-    deleteCloudGarbageSettings(),
+    attemptCloudDeletion(deleteCloudExpenses),
+    attemptCloudDeletion(deleteCloudSavedPhrases),
+    attemptCloudDeletion(deleteCloudGarbageSettings),
+    attemptCloudDeletion(deleteCloudProfileSettings),
   ]);
 
-  const error = results.find((result) => !result.ok)?.error ?? null;
-  if (error) {
-    return { ok: false, error };
+  const current = normalizeCloudSyncSettings(await readStoredValue<unknown>(STORAGE_KEYS.CLOUD_SYNC_SETTINGS));
+  const next: CloudSyncSettings = {
+    ...current,
+    syncExpenses: results[0].ok ? false : current.syncExpenses,
+    syncSavedPhrases: results[1].ok ? false : current.syncSavedPhrases,
+    syncGarbageSettings: results[2].ok ? false : current.syncGarbageSettings,
+    syncProfileSettings: results[3].ok ? false : current.syncProfileSettings,
+    lastExpenseSyncedAt: results[0].ok ? undefined : current.lastExpenseSyncedAt,
+    lastSavedPhraseSyncedAt: results[1].ok ? undefined : current.lastSavedPhraseSyncedAt,
+    lastGarbageSettingsSyncedAt: results[2].ok ? undefined : current.lastGarbageSettingsSyncedAt,
+    lastProfileSettingsSyncedAt: results[3].ok ? undefined : current.lastProfileSettingsSyncedAt,
+    updatedAt: new Date().toISOString(),
+  };
+  next.enabled = hasEnabledCloudSyncCategory(next);
+  if (results.some((result) => result.ok)) {
+    await writeStoredValue(STORAGE_KEYS.CLOUD_SYNC_SETTINGS, next);
   }
 
-  return { ok: true };
+  const error = results.find((result) => !result.ok)?.error;
+  return error ? { ok: false, error } : { ok: true };
 }
 
 export async function deleteSensitiveCloudBackupData(): Promise<PrivacyActionResult> {
   const results = await Promise.all([
-    deleteCloudDocumentSummaries(),
-    deleteCloudGroceryScans(),
-    deleteCloudAiHistoryPreviews(),
+    attemptCloudDeletion(deleteCloudDocumentSummaries),
+    attemptCloudDeletion(deleteCloudGroceryScans),
+    attemptCloudDeletion(deleteCloudAiHistoryPreviews),
   ]);
 
-  const error = results.find((result) => !result.ok)?.error ?? null;
-  if (error) {
-    return { ok: false, error };
+  const current = normalizeCloudSyncSettings(await readStoredValue<unknown>(STORAGE_KEYS.CLOUD_SYNC_SETTINGS));
+  const next: CloudSyncSettings = {
+    ...current,
+    syncDocumentSummaries: results[0].ok ? false : current.syncDocumentSummaries,
+    syncGroceryScans: results[1].ok ? false : current.syncGroceryScans,
+    syncAiHistoryPreviews: results[2].ok ? false : current.syncAiHistoryPreviews,
+    lastDocumentSummarySyncedAt: results[0].ok ? undefined : current.lastDocumentSummarySyncedAt,
+    lastGroceryScanSyncedAt: results[1].ok ? undefined : current.lastGroceryScanSyncedAt,
+    lastAiHistoryPreviewSyncedAt: results[2].ok ? undefined : current.lastAiHistoryPreviewSyncedAt,
+    updatedAt: new Date().toISOString(),
+  };
+  next.enabled = hasEnabledCloudSyncCategory(next);
+  if (results.some((result) => result.ok)) {
+    await writeStoredValue(STORAGE_KEYS.CLOUD_SYNC_SETTINGS, next);
   }
 
-  return { ok: true };
+  const error = results.find((result) => !result.ok)?.error;
+  return error ? { ok: false, error } : { ok: true };
 }

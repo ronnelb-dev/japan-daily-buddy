@@ -30,6 +30,11 @@ import { useGarbageSettingsSync } from '@/hooks/useGarbageSettingsSync';
 import { useExpenseSync } from '@/hooks/useExpenseSync';
 import { useSavedPhraseSync } from '@/hooks/useSavedPhraseSync';
 import {
+  backupProfileSettingsToCloud,
+  restoreProfileSettingsFromCloud,
+  setProfileSettingsBackupEnabled,
+} from '@/services/sync/syncService';
+import {
   getLastDocumentSummarySyncAt,
   pullDocumentSummariesFromCloud,
   syncDocumentSummariesToCloud,
@@ -47,14 +52,14 @@ import {
 import { useStoredState } from '@/hooks/useStoredState';
 import { useRouter } from 'expo-router';
 import {
-  cancelAllNotifications,
   requestNotificationPermissions,
 } from '@/services/notifications/notificationService';
 import {
   disableLocalReminder,
   enableLocalReminder,
+  getReminderReadiness,
+  sendDevelopmentTestNotification,
 } from '@/services/notifications/reminderScheduler';
-import { getReminderReadiness, sendDevelopmentTestNotification } from '@/services/notifications/reminderScheduler';
 import { canUseGeminiBackend } from '@/services/api/aiClient';
 import {
   createDefaultReminderSettings,
@@ -355,6 +360,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
     isLoading: isLoadingAiSettings,
     isSaving: isSavingAiSettings,
     error: aiStorageError,
+    reload: reloadAiSettings,
     save: saveAiSettings,
   } = useAiSettings();
   const {
@@ -379,6 +385,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
     enableBackup,
     disableBackup,
     syncNow,
+    refresh: refreshExpenseSync,
   } = useExpenseSync();
   const {
     syncSettings: savedPhraseSyncSettings,
@@ -388,6 +395,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
     enableBackup: enableSavedPhraseBackup,
     disableBackup: disableSavedPhraseBackup,
     syncNow: syncSavedPhrasesNow,
+    refresh: refreshSavedPhraseSync,
   } = useSavedPhraseSync();
   const {
     syncSettings: garbageSyncSettings,
@@ -397,12 +405,14 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
     enableBackup: enableGarbageSettingsBackup,
     disableBackup: disableGarbageSettingsBackup,
     syncNow: syncGarbageSettingsNow,
+    refresh: refreshGarbageSync,
   } = useGarbageSettingsSync();
   const {
     value: storedCloudSyncSettings,
     isLoading: isLoadingCloudSyncSettings,
     isSaving: isSavingCloudSyncSettings,
     save: saveCloudSyncSettings,
+    reload: reloadCloudSyncSettings,
   } = useStoredState<CloudSyncSettings>(
     STORAGE_KEYS.CLOUD_SYNC_SETTINGS,
     createDefaultCloudSyncSettings(),
@@ -433,6 +443,8 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
   const [privacyActionError, setPrivacyActionError] = useState<string | null>(null);
   const [savedPhraseSyncBanner, setSavedPhraseSyncBanner] = useState<string | null>(null);
   const [garbageSyncBanner, setGarbageSyncBanner] = useState<string | null>(null);
+  const [profileSyncBanner, setProfileSyncBanner] = useState<{ variant: 'success' | 'warning' | 'danger'; text: string } | null>(null);
+  const [profileSyncBusy, setProfileSyncBusy] = useState(false);
   const [isSensitiveBackupModalVisible, setIsSensitiveBackupModalVisible] = useState(false);
   const [isSavingSensitiveBackup, setIsSavingSensitiveBackup] = useState(false);
   const [isDocumentSummaryModalVisible, setIsDocumentSummaryModalVisible] = useState(false);
@@ -1142,7 +1154,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
 
     const confirmed = await confirmPrivacyAction(
       'Delete all local app data?',
-      'This will delete data stored on this device. Cloud backup data will not be deleted unless you choose cloud deletion separately.\n\nThis cannot be undone.',
+      'This will delete all app data stored on this device, cancel reminders, and sign out here. Cloud backup data will remain until you delete it separately.\n\nThis cannot be undone.',
       'Delete all local data',
     );
 
@@ -1153,14 +1165,14 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
     setPrivacyActionInProgress('all-local');
 
     try {
-      await cancelAllNotifications();
       await deleteAllLocalPrivacyData();
       setForm(DEFAULT_FORM);
       setReminderStatus(null);
       setDisplayNameError(null);
       setStatus('deleted');
       await reload();
-      setPrivacySuccess('All local app data was deleted.');
+      setPrivacySuccess('All local app data was deleted and this device was signed out.');
+      router.replace('/onboarding');
     } catch (caughtError) {
       setPrivacyFailure(
         caughtError instanceof Error ? caughtError.message : 'Local data could not be deleted.',
@@ -1175,7 +1187,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
 
     const confirmed = await confirmPrivacyAction(
       'Delete cloud backup data?',
-      'This will delete selected backup data from your account. Local data on this device will remain unless you delete it separately.\n\nThis cannot be undone.',
+      'This will delete backed-up expenses, phrases, garbage settings, profile, and app preferences from your account, then turn off those backup switches. Local data on this device will remain.\n\nThis cannot be undone.',
       'Delete cloud backup',
     );
 
@@ -1187,6 +1199,12 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
 
     try {
       const result = await deleteCloudBackupData();
+      await Promise.all([
+        reloadCloudSyncSettings(),
+        refreshExpenseSync(),
+        refreshSavedPhraseSync(),
+        refreshGarbageSync(),
+      ]);
       if (!result.ok) {
         throw new Error(result.error);
       }
@@ -1205,7 +1223,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
 
     const confirmed = await confirmPrivacyAction(
       'Delete sensitive cloud backup data?',
-      'This will delete saved document summaries, saved grocery scans, and AI history previews from your account. Local data on this device will remain unless you delete it separately.\n\nThis cannot be undone.',
+      'This will delete saved document summaries, saved grocery scans, and AI history previews from your account, then turn off those backup switches. Local data on this device will remain.\n\nThis cannot be undone.',
       'Delete sensitive cloud data',
     );
 
@@ -1217,6 +1235,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
 
     try {
       const result = await deleteSensitiveCloudBackupData();
+      await reloadCloudSyncSettings();
       if (!result.ok) {
         throw new Error(result.error);
       }
@@ -1273,6 +1292,64 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
     const result = await syncNow();
     if (!result.ok) {
       setExpenseSyncBanner(result.error ?? 'Expenses could not be synced right now.');
+    }
+  };
+
+  const handleToggleProfileSettingsBackup = async (enabled: boolean) => {
+    if (!user || profileSyncBusy) return;
+    if (enabled) {
+      const confirmed = await confirmProfileSettingsBackup();
+      if (!confirmed) return;
+    }
+    setProfileSyncBusy(true);
+    setProfileSyncBanner(null);
+    try {
+      await setProfileSettingsBackupEnabled(enabled);
+      await reloadCloudSyncSettings();
+    } catch (error) {
+      setProfileSyncBanner({ variant: 'danger', text: error instanceof Error ? error.message : 'Could not update profile backup.' });
+    } finally {
+      setProfileSyncBusy(false);
+    }
+  };
+
+  const handleBackupProfileSettings = async () => {
+    if (profileSyncBusy) return;
+    setProfileSyncBusy(true);
+    setProfileSyncBanner(null);
+    try {
+      const result = await backupProfileSettingsToCloud();
+      if (!result.ok) throw new Error(result.error ?? 'Backup failed.');
+      await reloadCloudSyncSettings();
+      setProfileSyncBanner({ variant: 'success', text: 'Profile and settings were backed up.' });
+    } catch (error) {
+      setProfileSyncBanner({ variant: 'danger', text: error instanceof Error ? error.message : 'Backup failed.' });
+    } finally {
+      setProfileSyncBusy(false);
+    }
+  };
+
+  const handleRestoreProfileSettings = async () => {
+    if (profileSyncBusy) return;
+    const confirmed = await confirmPrivacyAction(
+      'Restore profile and settings?',
+      'Saved cloud values will replace the matching profile and settings on this device. Other local data will stay here.',
+      'Restore',
+    );
+    if (!confirmed) return;
+    setProfileSyncBusy(true);
+    setProfileSyncBanner(null);
+    try {
+      const result = await restoreProfileSettingsFromCloud();
+      if (!result.ok) throw new Error(result.error ?? 'Restore failed.');
+      await Promise.all([reload(), reloadAiSettings(), reloadReminderSettings(), reloadCloudSyncSettings()]);
+      setProfileSyncBanner(result.warnings?.length
+        ? { variant: 'warning', text: `Profile and settings restored. Some reminders need attention: ${result.warnings.join('; ')}` }
+        : { variant: 'success', text: 'Profile and settings were restored on this device.' });
+    } catch (error) {
+      setProfileSyncBanner({ variant: 'danger', text: error instanceof Error ? error.message : 'Restore failed.' });
+    } finally {
+      setProfileSyncBusy(false);
     }
   };
 
@@ -1333,6 +1410,20 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
 
     await reloadReminderSettings();
   };
+
+  function confirmProfileSettingsBackup() {
+    return new Promise<boolean>((resolve) => {
+      const message = 'Profile and settings backup can upload your name, language, beginner mode, prefecture, city, ward, AI preferences, and reminder preferences to your account. Notification IDs stay on this device.';
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+        resolve(window.confirm(message));
+        return;
+      }
+      Alert.alert('Enable profile and settings backup?', message, [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Enable', style: 'default', onPress: () => resolve(true) },
+      ], { cancelable: true, onDismiss: () => resolve(false) });
+    });
+  }
 
   function confirmExpenseBackup() {
     return new Promise<boolean>((resolve) => {
@@ -1680,7 +1771,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
 
           {view === 'profile' ? <InfoBanner
             title="Your privacy"
-                  description="Your profile and general app preferences stay on this device in the current beta and are not sent to Gemini. Other supported categories have separate, optional backup controls."
+                  description="Your profile and app preferences stay on this device unless you enable their optional cloud backup. They are not sent to Gemini."
           /> : null}
 
           {view === 'cloud-sync' ? <SettingsSection
@@ -1738,8 +1829,41 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
 
           {view === 'cloud-sync' ? <SettingsSection
             title="Cloud Sync"
-            description="Optional cloud backup for low-risk local settings."
+            description="Choose which local data to back up to your account. Sync is manual."
           >
+            <AppCard style={styles.settingsCard}>
+              {profileSyncBanner ? (
+                <InfoBanner variant={profileSyncBanner.variant} title="Profile and settings backup" description={profileSyncBanner.text} />
+              ) : null}
+              <View style={styles.switchRow}>
+                <View style={styles.switchCopy}>
+                  <Text style={styles.cardTitle}>Back up profile and settings</Text>
+                  <Text style={styles.helperText}>
+                    Includes your name, language, beginner mode, location, AI preferences, and reminder preferences. Notification IDs are excluded.
+                  </Text>
+                </View>
+                <Switch
+                  accessibilityLabel="Back up profile and settings"
+                  value={cloudSyncSettings.syncProfileSettings}
+                  disabled={!user || profileSyncBusy || isLoadingCloudSyncSettings}
+                  onValueChange={(value) => void handleToggleProfileSettingsBackup(value)}
+                />
+              </View>
+              {!user ? <InfoBanner title="Guest mode" description="Sign in to use optional cloud backup." /> : null}
+              {cloudSyncSettings.lastProfileSettingsSyncedAt ? (
+                <Text style={styles.helperText}>Last successful backup or restore: {new Date(cloudSyncSettings.lastProfileSettingsSyncedAt).toLocaleString()}</Text>
+              ) : null}
+              {user && cloudSyncSettings.syncProfileSettings ? (
+                <>
+                  <AppButton fullWidth loading={profileSyncBusy} onPress={() => void handleBackupProfileSettings()}>
+                    Back up now
+                  </AppButton>
+                  <AppButton fullWidth variant="outline" loading={profileSyncBusy} onPress={() => void handleRestoreProfileSettings()}>
+                    Restore from cloud
+                  </AppButton>
+                </>
+              ) : null}
+            </AppCard>
             <AppCard style={styles.settingsCard}>
               {expenseSyncBanner ? (
                 <InfoBanner variant="warning" title="Cloud sync" description={expenseSyncBanner} />
@@ -2918,7 +3042,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
                 <View style={styles.deleteIntro}>
                   <Text style={styles.cardTitle}>Delete local data</Text>
                   <Text style={styles.helperText}>
-                    Remove saved records from this device only. Cloud backups stay untouched unless you delete them separately.
+                    Remove selected records from this device, or reset all app data and sign out here. Cloud backups stay untouched until deleted separately.
                   </Text>
                 </View>
                 <AppButton
@@ -2997,7 +3121,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
                     <View style={styles.deleteIntro}>
                       <Text style={styles.cardTitle}>Delete cloud backup data</Text>
                       <Text style={styles.helperText}>
-                        Remove selected backup data from your account. Local data remains on this device.
+                        Remove backed-up expenses, phrases, garbage settings, profile, and preferences from your account. Their backup switches will turn off; local data remains.
                       </Text>
                     </View>
                     <AppButton

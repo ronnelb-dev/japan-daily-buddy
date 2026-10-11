@@ -1,12 +1,10 @@
-import { type User } from '@supabase/supabase-js';
-
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import { supabase } from '@/services/supabase/supabaseClient';
 import { COPY } from '@/constants/copy';
 import { readStoredValue, writeStoredValue } from '@/services/storage/storage';
 import {
-  createDefaultCloudSyncSettings,
   normalizeCloudSyncSettings,
+  withCloudSyncCategory,
   type CloudSyncSettings,
 } from '@/types/cloudSync';
 import {
@@ -46,7 +44,7 @@ const SAVED_PHRASE_SYNC_NOTICE =
   'Saved phrases are stored on this device. They will sync when cloud backup is available.';
 
 function isSavedPhraseSyncEnabled(settings: CloudSyncSettings) {
-  return settings.enabled && settings.syncSavedPhrases && settings.syncSensitiveData === false;
+  return settings.enabled && settings.syncSavedPhrases;
 }
 
 function isAllowedSourceModule(sourceModule: string): sourceModule is SavedPhrase['sourceModule'] {
@@ -170,13 +168,7 @@ export async function enableSavedPhraseCloudSync() {
   const current = normalizeCloudSyncSettings(
     await readStoredValue<unknown>(STORAGE_KEYS.CLOUD_SYNC_SETTINGS),
   );
-  const nextSettings: CloudSyncSettings = {
-    ...current,
-    enabled: true,
-    syncSavedPhrases: true,
-    syncSensitiveData: false,
-    updatedAt: new Date().toISOString(),
-  };
+  const nextSettings = withCloudSyncCategory(current, 'syncSavedPhrases', true);
   await writeStoredValue(STORAGE_KEYS.CLOUD_SYNC_SETTINGS, nextSettings);
   return nextSettings;
 }
@@ -185,19 +177,7 @@ export async function disableSavedPhraseCloudSync() {
   const current = normalizeCloudSyncSettings(
     await readStoredValue<unknown>(STORAGE_KEYS.CLOUD_SYNC_SETTINGS),
   );
-  const nextSettings: CloudSyncSettings = {
-    ...current,
-    syncSavedPhrases: false,
-    syncSensitiveData: false,
-    enabled:
-      current.syncExpenses ||
-      current.syncGarbageSettings ||
-      current.syncDocumentSummaries ||
-      current.syncGroceryScans ||
-      current.syncAiHistoryPreviews ||
-      current.syncSensitiveData,
-    updatedAt: new Date().toISOString(),
-  };
+  const nextSettings = withCloudSyncCategory(current, 'syncSavedPhrases', false);
   await writeStoredValue(STORAGE_KEYS.CLOUD_SYNC_SETTINGS, nextSettings);
   return nextSettings;
 }

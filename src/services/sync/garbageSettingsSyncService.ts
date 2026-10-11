@@ -1,5 +1,3 @@
-import { type User } from '@supabase/supabase-js';
-
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import { supabase } from '@/services/supabase/supabaseClient';
 import { COPY } from '@/constants/copy';
@@ -8,8 +6,8 @@ import { getNotificationPermissions } from '@/services/notifications/notificatio
 import { disableLocalReminder, enableLocalReminder } from '@/services/notifications/reminderScheduler';
 import { normalizeReminderSettings, type ReminderSettings } from '@/types/reminders';
 import {
-  createDefaultCloudSyncSettings,
   normalizeCloudSyncSettings,
+  withCloudSyncCategory,
   type CloudSyncSettings,
 } from '@/types/cloudSync';
 import type { GarbageLocationSettings } from '@/modules/garbage/garbage.types';
@@ -62,7 +60,7 @@ const GARBAGE_SYNC_NOTICE =
   'Garbage settings are saved on this device. They will sync when cloud backup is available.';
 
 function isGarbageSettingsSyncEnabled(settings: CloudSyncSettings) {
-  return settings.enabled && settings.syncGarbageSettings && settings.syncSensitiveData === false;
+  return settings.enabled && settings.syncGarbageSettings;
 }
 
 async function getCurrentUser() {
@@ -247,14 +245,7 @@ export async function getGarbageSettingsSyncStatus(): Promise<GarbageSettingsSyn
 
 export async function enableGarbageSettingsCloudSync() {
   const current = await readCloudSyncSettings();
-  const nextSettings: CloudSyncSettings = {
-    ...createDefaultCloudSyncSettings(),
-    ...current,
-    enabled: true,
-    syncGarbageSettings: true,
-    syncSensitiveData: false,
-    updatedAt: new Date().toISOString(),
-  };
+  const nextSettings = withCloudSyncCategory(current, 'syncGarbageSettings', true);
 
   await writeStoredValue(STORAGE_KEYS.CLOUD_SYNC_SETTINGS, nextSettings);
   return nextSettings;
@@ -262,19 +253,7 @@ export async function enableGarbageSettingsCloudSync() {
 
 export async function disableGarbageSettingsCloudSync() {
   const current = await readCloudSyncSettings();
-  const nextSettings: CloudSyncSettings = {
-    ...current,
-    syncGarbageSettings: false,
-    syncSensitiveData: false,
-    enabled:
-      current.syncExpenses ||
-      current.syncSavedPhrases ||
-      current.syncDocumentSummaries ||
-      current.syncGroceryScans ||
-      current.syncAiHistoryPreviews ||
-      current.syncSensitiveData,
-    updatedAt: new Date().toISOString(),
-  };
+  const nextSettings = withCloudSyncCategory(current, 'syncGarbageSettings', false);
 
   await writeStoredValue(STORAGE_KEYS.CLOUD_SYNC_SETTINGS, nextSettings);
   return nextSettings;
@@ -406,13 +385,7 @@ export async function deleteCloudGarbageSettings() {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: 'Sign in to delete cloud garbage settings.' };
 
-  const [profileResult, settingsResult, garbageResult] = await Promise.all([
-    supabase.from('profiles').delete().eq('user_id', user.id),
-    supabase.from('user_settings').delete().eq('user_id', user.id),
-    supabase.from('garbage_settings').delete().eq('user_id', user.id),
-  ]);
-
-  const error = profileResult.error ?? settingsResult.error ?? garbageResult.error;
+  const { error } = await supabase.from('garbage_settings').delete().eq('user_id', user.id);
   if (error) return { ok: false, error: error.message };
   return { ok: true };
 }

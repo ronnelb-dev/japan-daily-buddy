@@ -21,6 +21,7 @@ export function useSavedPhraseSync() {
     STORAGE_KEYS.CLOUD_SYNC_SETTINGS,
     createDefaultCloudSyncSettings(),
   );
+  const reloadStoredSyncSettings = storedSyncSettings.reload;
   const [status, setStatus] = useState<
     Awaited<ReturnType<typeof getSavedPhraseSyncStatus>> | null
   >(null);
@@ -38,6 +39,7 @@ export function useSavedPhraseSync() {
     setError(null);
 
     try {
+      await reloadStoredSyncSettings();
       const nextStatus = await getSavedPhraseSyncStatus();
       setStatus(nextStatus);
     } catch (caughtError) {
@@ -47,7 +49,7 @@ export function useSavedPhraseSync() {
     } finally {
       setIsRefreshing(false);
     }
-  }, []);
+  }, [reloadStoredSyncSettings]);
 
   useEffect(() => {
     void refresh();

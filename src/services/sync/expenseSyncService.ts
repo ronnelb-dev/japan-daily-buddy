@@ -1,5 +1,3 @@
-import { type User } from '@supabase/supabase-js';
-
 import { STORAGE_KEYS } from '@/constants/storageKeys';
 import { supabase } from '@/services/supabase/supabaseClient';
 import { COPY } from '@/constants/copy';
@@ -7,8 +5,8 @@ import { readStoredValue, writeStoredValue } from '@/services/storage/storage';
 import { type Expense } from '@/modules/expenses/expenses.types';
 import { normalizeStoredExpenses, sortRecentExpenses } from '@/modules/expenses/expenses.utils';
 import {
-  createDefaultCloudSyncSettings,
   normalizeCloudSyncSettings,
+  withCloudSyncCategory,
   type CloudSyncSettings,
 } from '@/types/cloudSync';
 
@@ -37,7 +35,7 @@ const EXPENSE_SYNC_NOTICE =
   'Expenses are saved on this device. They will sync when cloud backup is available.';
 
 function isExpenseSyncEnabled(settings: CloudSyncSettings) {
-  return settings.enabled && settings.syncExpenses && settings.syncSensitiveData === false;
+  return settings.enabled && settings.syncExpenses;
 }
 
 function toCloudRow(expense: Expense, userId: string): CloudExpenseRow {
@@ -121,13 +119,7 @@ export async function enableCloudSync() {
   const current = normalizeCloudSyncSettings(
     await readStoredValue<unknown>(STORAGE_KEYS.CLOUD_SYNC_SETTINGS),
   );
-  const nextSettings: CloudSyncSettings = {
-    ...current,
-    enabled: true,
-    syncExpenses: true,
-    syncSensitiveData: false,
-    updatedAt: new Date().toISOString(),
-  };
+  const nextSettings = withCloudSyncCategory(current, 'syncExpenses', true);
 
   await writeStoredValue(STORAGE_KEYS.CLOUD_SYNC_SETTINGS, nextSettings);
   return nextSettings;
@@ -137,19 +129,7 @@ export async function disableCloudSync() {
   const current = normalizeCloudSyncSettings(
     await readStoredValue<unknown>(STORAGE_KEYS.CLOUD_SYNC_SETTINGS),
   );
-  const nextSettings: CloudSyncSettings = {
-    ...current,
-    syncExpenses: false,
-    syncSensitiveData: false,
-    enabled:
-      current.syncSavedPhrases ||
-      current.syncGarbageSettings ||
-      current.syncDocumentSummaries ||
-      current.syncGroceryScans ||
-      current.syncAiHistoryPreviews ||
-      current.syncSensitiveData,
-    updatedAt: new Date().toISOString(),
-  };
+  const nextSettings = withCloudSyncCategory(current, 'syncExpenses', false);
   await writeStoredValue(STORAGE_KEYS.CLOUD_SYNC_SETTINGS, nextSettings);
   return nextSettings;
 }

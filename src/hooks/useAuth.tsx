@@ -108,7 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async (): Promise<AuthActionResult> => {
     if (!supabase) return { ok: false, error: 'Online sign-in is not available right now. You can continue as a guest.' };
-    const { error } = await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
     if (error) return { ok: false, error: mapAuthError(error) };
     return { ok: true };
   }, []);

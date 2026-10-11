@@ -14,10 +14,15 @@ The shipped beta is local-first and mock-first. Core tools and saved data work w
 | Local photo reading | Creates labeled sample Japanese text; it does not read the actual image | Default image fallback |
 | Gemini text/image analysis | Sends the selected text or image to the configured online Gemini backend through an explicit Gemini action | Off by default; backend, network, and quota required |
 | Gemini confirmation | Asks before each online request by default; if disabled, tapping a Gemini action sends without a separate prompt | User-controlled setting |
-| Account and cloud backup | Supports configured Supabase email/password auth and opt-in backup for selected categories | Supabase configuration, sign-in, and category opt-in required |
+| Account and cloud backup | Supports configured Supabase email/password auth and independent opt-in backup for selected categories | Supabase configuration, sign-in, and category opt-in required |
+| Profile and settings backup | Explicit Back up now and Restore actions for the full profile, AI preferences, and reminder preferences; notification IDs stay on the device | Opt in under Cloud Sync; restoring replaces matching local values after confirmation |
 | Sensitive backup | Can back up saved document summaries, grocery scans, and AI history previews | Off by default; global backup, sensitive consent, and a category switch required |
 | Full images in cloud backup | Not uploaded by document/grocery backup | Intentionally excluded |
 | Full account deletion | Not available in Beta 3; local and cloud record deletion controls are separate | Intentional limitation |
+
+The Privacy & Data screen exports local settings and saved records. Delete all local app data clears every app storage key, cancels local reminders, signs out this device, and returns to onboarding. Delete cloud backup data removes backed-up expenses, phrases, garbage settings, profile, and app preferences, then disables those backup switches so the retained local records are not uploaded again by a later sync. Sensitive cloud data has a separate deletion action.
+
+Apply the Supabase migration `20261010000000_profile_location_sync.sql` before enabling profile and settings backup in a deployed environment.
 
 ## Tech Stack
 
