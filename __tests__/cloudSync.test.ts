@@ -2,6 +2,7 @@ import {
   createDefaultCloudSyncSettings,
   normalizeCloudSyncSettings,
   withCloudSyncCategory,
+  withCloudSyncPatch,
 } from '@/types/cloudSync';
 
 describe('cloud backup switches', () => {
@@ -29,5 +30,59 @@ describe('cloud backup switches', () => {
 
   it('adds the new profile category safely to old saved settings', () => {
     expect(normalizeCloudSyncSettings({ enabled: true, syncExpenses: true }).syncProfileSettings).toBe(false);
+  });
+
+  it('preserves current ordinary switches when a stale screen enables sensitive backup', () => {
+    const current = {
+      ...createDefaultCloudSyncSettings(),
+      enabled: true,
+      syncProfileSettings: true,
+      syncExpenses: true,
+      syncSavedPhrases: true,
+      syncGarbageSettings: true,
+    };
+    const next = withCloudSyncPatch(current, {
+      syncSensitiveData: true,
+      syncDocumentSummaries: false,
+      syncGroceryScans: false,
+      syncAiHistoryPreviews: false,
+    });
+
+    expect(next).toMatchObject({
+      enabled: true,
+      syncProfileSettings: true,
+      syncExpenses: true,
+      syncSavedPhrases: true,
+      syncGarbageSettings: true,
+      syncSensitiveData: true,
+    });
+  });
+
+  it('keeps every category choice when sensitive consent changes', () => {
+    const current = {
+      ...createDefaultCloudSyncSettings(),
+      enabled: true,
+      syncExpenses: true,
+      syncSavedPhrases: true,
+      syncGarbageSettings: true,
+      syncDocumentSummaries: true,
+      syncGroceryScans: true,
+      syncAiHistoryPreviews: true,
+      syncSensitiveData: true,
+    };
+
+    const disabled = withCloudSyncPatch(current, { syncSensitiveData: false });
+    const reenabled = withCloudSyncPatch(disabled, { syncSensitiveData: true });
+
+    for (const settings of [disabled, reenabled]) {
+      expect(settings).toMatchObject({
+        syncExpenses: true,
+        syncSavedPhrases: true,
+        syncGarbageSettings: true,
+        syncDocumentSummaries: true,
+        syncGroceryScans: true,
+        syncAiHistoryPreviews: true,
+      });
+    }
   });
 });

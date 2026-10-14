@@ -51,6 +51,7 @@ import {
   syncAiHistoryPreviewsToCloud,
 } from '@/services/sync/aiHistorySyncService';
 import { useStoredState } from '@/hooks/useStoredState';
+import { readStoredValue } from '@/services/storage/storage';
 import { useRouter } from 'expo-router';
 import {
   requestNotificationPermissions,
@@ -72,6 +73,7 @@ import type { LanguagePreference, UserProfile } from '@/types/user';
 import {
   createDefaultCloudSyncSettings,
   normalizeCloudSyncSettings,
+  withCloudSyncPatch,
   type CloudSyncSettings,
 } from '@/types/cloudSync';
 import {
@@ -662,22 +664,32 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
     }
   };
 
+  const refreshBackupControls = async () => {
+    await Promise.all([
+      reloadCloudSyncSettings(), refreshExpenseSync(), refreshSavedPhraseSync(), refreshGarbageSync(),
+    ]);
+  };
+
+  const saveLatestCloudSyncSettings = async (changes: Partial<Pick<CloudSyncSettings,
+    'syncSensitiveData' | 'syncDocumentSummaries' | 'syncGroceryScans' | 'syncAiHistoryPreviews'>>) => {
+    const current = normalizeCloudSyncSettings(
+      await readStoredValue<unknown>(STORAGE_KEYS.CLOUD_SYNC_SETTINGS),
+    );
+    const next = withCloudSyncPatch(current, changes);
+    const didSave = await saveCloudSyncSettings(next);
+    if (didSave) await refreshBackupControls();
+    return didSave;
+  };
+
   const handleEnableSensitiveBackup = async () => {
     if (!canEnableSensitiveBackup || isSavingSensitiveBackup || isSavingCloudSyncSettings) return;
 
     setIsSavingSensitiveBackup(true);
 
     try {
-      const nextSettings: CloudSyncSettings = {
-        ...cloudSyncSettings,
+      const didSave = await saveLatestCloudSyncSettings({
         syncSensitiveData: true,
-        syncDocumentSummaries: false,
-        syncGroceryScans: false,
-        syncAiHistoryPreviews: false,
-        updatedAt: new Date().toISOString(),
-      };
-
-      const didSave = await saveCloudSyncSettings(nextSettings);
+      });
       if (didSave) {
         setIsSensitiveBackupModalVisible(false);
       }
@@ -692,16 +704,9 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
     setIsSavingSensitiveBackup(true);
 
     try {
-      const nextSettings: CloudSyncSettings = {
-        ...cloudSyncSettings,
+      await saveLatestCloudSyncSettings({
         syncSensitiveData: false,
-        syncDocumentSummaries: false,
-        syncGroceryScans: false,
-        syncAiHistoryPreviews: false,
-        updatedAt: new Date().toISOString(),
-      };
-
-      await saveCloudSyncSettings(nextSettings);
+      });
     } finally {
       setIsSavingSensitiveBackup(false);
     }
@@ -728,13 +733,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
     setIsSavingDocumentSummarySync(true);
 
     try {
-      const nextSettings: CloudSyncSettings = {
-        ...cloudSyncSettings,
-        syncDocumentSummaries: true,
-        updatedAt: new Date().toISOString(),
-      };
-
-      const didSave = await saveCloudSyncSettings(nextSettings);
+      const didSave = await saveLatestCloudSyncSettings({ syncDocumentSummaries: true });
       if (didSave) {
         setIsDocumentSummaryModalVisible(false);
       }
@@ -749,13 +748,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
     setIsSavingDocumentSummarySync(true);
 
     try {
-      const nextSettings: CloudSyncSettings = {
-        ...cloudSyncSettings,
-        syncDocumentSummaries: false,
-        updatedAt: new Date().toISOString(),
-      };
-
-      await saveCloudSyncSettings(nextSettings);
+      await saveLatestCloudSyncSettings({ syncDocumentSummaries: false });
     } finally {
       setIsSavingDocumentSummarySync(false);
     }
@@ -782,13 +775,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
     setIsSavingGrocerySync(true);
 
     try {
-      const nextSettings: CloudSyncSettings = {
-        ...cloudSyncSettings,
-        syncGroceryScans: true,
-        updatedAt: new Date().toISOString(),
-      };
-
-      const didSave = await saveCloudSyncSettings(nextSettings);
+      const didSave = await saveLatestCloudSyncSettings({ syncGroceryScans: true });
       if (didSave) {
         setIsGrocerySyncModalVisible(false);
       }
@@ -803,13 +790,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
     setIsSavingGrocerySync(true);
 
     try {
-      const nextSettings: CloudSyncSettings = {
-        ...cloudSyncSettings,
-        syncGroceryScans: false,
-        updatedAt: new Date().toISOString(),
-      };
-
-      await saveCloudSyncSettings(nextSettings);
+      await saveLatestCloudSyncSettings({ syncGroceryScans: false });
     } finally {
       setIsSavingGrocerySync(false);
     }
@@ -864,13 +845,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
     setIsSavingAiHistorySync(true);
 
     try {
-      const nextSettings: CloudSyncSettings = {
-        ...cloudSyncSettings,
-        syncAiHistoryPreviews: true,
-        updatedAt: new Date().toISOString(),
-      };
-
-      const didSave = await saveCloudSyncSettings(nextSettings);
+      const didSave = await saveLatestCloudSyncSettings({ syncAiHistoryPreviews: true });
       if (didSave) {
         setIsAiHistorySyncModalVisible(false);
       }
@@ -885,13 +860,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
     setIsSavingAiHistorySync(true);
 
     try {
-      const nextSettings: CloudSyncSettings = {
-        ...cloudSyncSettings,
-        syncAiHistoryPreviews: false,
-        updatedAt: new Date().toISOString(),
-      };
-
-      await saveCloudSyncSettings(nextSettings);
+      await saveLatestCloudSyncSettings({ syncAiHistoryPreviews: false });
     } finally {
       setIsSavingAiHistorySync(false);
     }
@@ -1287,10 +1256,12 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
       if (!confirmed) return;
 
       await enableBackup();
+      await refreshBackupControls();
       return;
     }
 
     await disableBackup();
+    await refreshBackupControls();
   };
 
   const handleSyncExpensesNow = async () => {
@@ -1408,10 +1379,12 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
       if (!confirmed) return;
 
       await enableSavedPhraseBackup();
+      await refreshBackupControls();
       return;
     }
 
     await disableSavedPhraseBackup();
+    await refreshBackupControls();
   };
 
   const handleSyncSavedPhrasesNow = async () => {
@@ -1435,10 +1408,12 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
       if (!confirmed) return;
 
       await enableGarbageSettingsBackup();
+      await refreshBackupControls();
       return;
     }
 
     await disableGarbageSettingsBackup();
+    await refreshBackupControls();
   };
 
   const handleSyncGarbageSettingsNow = async () => {

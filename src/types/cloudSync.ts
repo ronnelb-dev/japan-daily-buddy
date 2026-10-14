@@ -131,3 +131,12 @@ export function withCloudSyncCategory(
   const next = { ...settings, [category]: enabled, updatedAt: new Date().toISOString() };
   return { ...next, enabled: enabled || hasEnabledCloudSyncCategory(next) };
 }
+
+export function withCloudSyncPatch(
+  settings: CloudSyncSettings,
+  changes: Partial<Pick<CloudSyncSettings,
+    'syncSensitiveData' | 'syncDocumentSummaries' | 'syncGroceryScans' | 'syncAiHistoryPreviews'>>,
+): CloudSyncSettings {
+  const next = { ...settings, ...changes, updatedAt: new Date().toISOString() };
+  return { ...next, enabled: hasEnabledCloudSyncCategory(next) };
+}
