@@ -115,9 +115,8 @@ function normalizeCloudRow(row: CloudAiHistoryPreviewRow): NormalizedAiHistoryPr
   ])[0] ?? null;
 }
 
-function toCloudRow(item: AiHistoryItem, userId: string): CloudAiHistoryPreviewRow {
+export function toCloudRow(item: AiHistoryItem, userId: string): Omit<CloudAiHistoryPreviewRow, 'id'> {
   return {
-    id: item.id,
     user_id: userId,
     local_id: item.id,
     source_module: item.sourceModule,

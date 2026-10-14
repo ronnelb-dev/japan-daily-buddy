@@ -51,9 +51,8 @@ function isAllowedSourceModule(sourceModule: string): sourceModule is SavedPhras
   return ALLOWED_SOURCE_MODULES.includes(sourceModule as SavedPhrase['sourceModule']);
 }
 
-function toCloudRow(phrase: SavedPhrase, userId: string): CloudSavedPhraseRow {
+export function toCloudRow(phrase: SavedPhrase, userId: string): Omit<CloudSavedPhraseRow, 'id'> {
   return {
-    id: phrase.id,
     user_id: userId,
     local_id: phrase.id,
     source_module: phrase.sourceModule,

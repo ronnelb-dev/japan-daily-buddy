@@ -3,7 +3,7 @@ PODS:
     - ExpoModulesCore
   - EXConstants (57.0.21):
     - ExpoModulesCore
-  - Expo (57.0.27):
+  - Expo (57.0.28):
     - ExpoModulesCore
     - ExpoModulesJSI
     - hermes-engine
@@ -58,7 +58,7 @@ PODS:
     - ExpoModulesCore
   - ExpoLogBox (57.0.4):
     - React-Core
-  - ExpoModulesCore (57.0.21):
+  - ExpoModulesCore (57.0.22):
     - ExpoModulesJSI
     - hermes-engine
     - RCTRequired
@@ -82,24 +82,24 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - ExpoModulesJSI (57.1.1):
+  - ExpoModulesJSI (57.1.2):
     - React-Core
     - ReactCommon
-  - ExpoModulesWorklets (57.0.21):
+  - ExpoModulesWorklets (57.0.22):
     - ExpoModulesCore
     - ExpoModulesJSI
   - ExpoNotifications (57.0.22):
     - ExpoModulesCore
-  - ExpoRouter (57.0.25):
+  - ExpoRouter (57.0.26):
     - ExpoModulesCore
     - RNScreens
-  - ExpoSplashScreen (57.0.9):
+  - ExpoSplashScreen (57.0.10):
     - ExpoModulesCore
   - ExpoSymbols (57.0.3):
     - ExpoModulesCore
   - ExpoSystemUI (57.0.4):
     - ExpoModulesCore
-  - ExpoUI (57.0.22):
+  - ExpoUI (57.0.23):
     - ExpoModulesCore
     - ExpoModulesWorklets
     - React-RCTFabric
@@ -2651,7 +2651,7 @@ EXTERNAL SOURCES:
 SPEC CHECKSUMS:
   EXApplication: b442efdb7459bb32cb6bd716b0b6aed3a5959cc8
   EXConstants: 701b9564e7b427dbe39cd3a78b0906c7d430b9c4
-  Expo: 95c7f6981287cff9ed02d91c21ad60859e01e943
+  Expo: e569ec1007b6b974d29ed168aeaf6c3a4e0f5a46
   ExpoAsset: dde4ad9096a841b00e4e284c98fd70ed9fb6b4dc
   ExpoClipboard: 1bcf9a00b3b676b4ff8405559ff04df7c039ceec
   ExpoDevice: 80931dddc3776927f0576f8c2f3fa953ce0330a8
@@ -2664,15 +2664,15 @@ SPEC CHECKSUMS:
   ExpoKeepAwake: b9ebf2ba14c42a2b5782adab42a2168a689bfd07
   ExpoLinking: 3ac84c5caee2ce8a3a0296e1b219c2bd43c1bc60
   ExpoLogBox: c5a2405d8f6bfbb52c2ef3336b511825479a2a43
-  ExpoModulesCore: 534896362df764ebb7216936324206b9bda68c77
-  ExpoModulesJSI: 143a07881a80bebb3578ca0797e5872802aa6487
-  ExpoModulesWorklets: e2164ac09469aaf3d44dd3927649acc833ac7349
+  ExpoModulesCore: a7d54bd996f730b6cc02f195873a6796f7f07b98
+  ExpoModulesJSI: 40c4da06e961865cbcf93658fdd404da1cd06b5e
+  ExpoModulesWorklets: 5163a23ec064bb0d616a381a18923d0cb5da9b3d
   ExpoNotifications: 9175927f2fa27607cb84986754369e891057aa55
-  ExpoRouter: 8655a02dc3a691942801aecb9ac2886dbfd55218
-  ExpoSplashScreen: 414f03c750fd71772a44e4e22bcdad58dbb5b1b8
+  ExpoRouter: 6d21a8abc6269fe6cc240d19315cf90a0a098e50
+  ExpoSplashScreen: 81fbc53af1ad30c739358ab6d3553769f05d2404
   ExpoSymbols: 803dd72145830a3a437339e5a7a2e4b9d0c4332a
   ExpoSystemUI: 19fb0b6ed8a94d32bc15294161b5245083304e90
-  ExpoUI: 4703e6674223614343b11e1bad55c19942068e33
+  ExpoUI: 775ce4f78346074a296891454fd61fba7f496f20
   ExpoWebBrowser: 15f1d2ab6f778156eec1eadd4430f1bf66100b9d
   FBLazyVector: 2138c6c2ab66c31bf5754dc18097fbc498a49c7f
   hermes-engine: 63c5db7d529c36335fada6582fd293ae2a105d77

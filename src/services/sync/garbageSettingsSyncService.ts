@@ -289,7 +289,7 @@ export async function syncGarbageSettingsToCloud(): Promise<GarbageSettingsSyncR
   return { ok: true, syncedAt: nextSettings.lastGarbageSettingsSyncedAt };
 }
 
-export async function pullGarbageSettingsFromCloud(): Promise<GarbageSettingsSyncResult> {
+export async function pullGarbageSettingsFromCloud(options: { preferCloud?: boolean } = {}): Promise<GarbageSettingsSyncResult> {
   if (!supabase) return { ok: false, error: COPY.privacy.cloudUnavailable };
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: COPY.privacy.signInForBackup };
@@ -332,7 +332,7 @@ export async function pullGarbageSettingsFromCloud(): Promise<GarbageSettingsSyn
   }
 
   const cloudUpdatedAt = cloud.updatedAt;
-  if (cloudUpdatedAt.localeCompare(local.combinedUpdatedAt) <= 0) {
+  if (!options.preferCloud && cloudUpdatedAt.localeCompare(local.combinedUpdatedAt) <= 0) {
     const nextSettings = await updateLastSyncedAt();
     return {
       ok: true,

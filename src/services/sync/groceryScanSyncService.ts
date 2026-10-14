@@ -194,9 +194,8 @@ function normalizeCloudRow(row: CloudGroceryScanRow): SavedGroceryScan | null {
   ])[0] ?? null;
 }
 
-function toCloudRow(scan: SavedGroceryScan, userId: string): CloudGroceryScanRow {
+export function toCloudRow(scan: SavedGroceryScan, userId: string): Omit<CloudGroceryScanRow, 'id'> {
   return {
-    id: scan.id,
     user_id: userId,
     local_id: scan.id,
     input_preview: scan.inputPreview.slice(0, 120),

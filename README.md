@@ -16,6 +16,7 @@ The shipped beta is local-first and mock-first. Core tools and saved data work w
 | Gemini confirmation | Asks before each online request by default; if disabled, tapping a Gemini action sends without a separate prompt | User-controlled setting |
 | Account and cloud backup | Supports configured Supabase email/password auth and independent opt-in backup for selected categories | Supabase configuration, sign-in, and category opt-in required |
 | Profile and settings backup | Explicit Back up now and Restore actions for the full profile, AI preferences, and reminder preferences; notification IDs stay on the device | Opt in under Cloud Sync; restoring replaces matching local values after confirmation |
+| Restore enabled backups | Confirmed, download-only restore for every enabled category; reports restored, skipped, and failed categories | Sign in and opt in to the categories you want to restore; sensitive categories also need sensitive backup enabled |
 | Sensitive backup | Can back up saved document summaries, grocery scans, and AI history previews | Off by default; global backup, sensitive consent, and a category switch required |
 | Full images in cloud backup | Not uploaded by document/grocery backup | Intentionally excluded |
 | Full account deletion | Not available in Beta 3; local and cloud record deletion controls are separate | Intentional limitation |
@@ -23,6 +24,8 @@ The shipped beta is local-first and mock-first. Core tools and saved data work w
 The Privacy & Data screen exports local settings and saved records. Delete all local app data clears every app storage key, cancels local reminders, signs out this device, and returns to onboarding. Delete cloud backup data removes backed-up expenses, phrases, garbage settings, profile, and app preferences, then disables those backup switches so the retained local records are not uploaded again by a later sync. Sensitive cloud data has a separate deletion action.
 
 Apply the Supabase migration `20261010000000_profile_location_sync.sql` before enabling profile and settings backup in a deployed environment.
+
+For a new demo account, apply `20261014000000_sync_upsert_unique_indexes.sql` before syncing or seeding. After the account owner signs up in the app, run `node scripts/seed-demo-cloud.cjs --project-ref wqwikywhlkcnpwphccqz --user-id <account-uuid> --email <account-email>` to preview the target. Add `--apply` only after confirming the account and row counts. The command checks the linked project, account identity, upsert indexes, and existing rows; it refuses to overwrite personal backup data and is safe to rerun. Demo records are fictional and stay in the account until deleted. In Settings → Cloud backup, enable the relevant category switches and use **Restore all enabled backups** to download the examples without pushing an empty device first. Document and grocery examples also require sensitive backup consent; AI history previews require that consent and their switch under Settings → AI & history.
 
 ## Tech Stack
 

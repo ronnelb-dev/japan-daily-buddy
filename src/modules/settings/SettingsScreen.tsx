@@ -34,6 +34,7 @@ import {
   restoreProfileSettingsFromCloud,
   setProfileSettingsBackupEnabled,
 } from '@/services/sync/syncService';
+import { restoreAllEnabledBackups } from '@/services/sync/restoreAllService';
 import {
   getLastDocumentSummarySyncAt,
   pullDocumentSummariesFromCloud,
@@ -368,6 +369,7 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
     isLoading: isLoadingAiHistory,
     isSaving: isSavingAiHistory,
     error: aiHistoryError,
+    reload: reloadAiHistory,
     clearAiHistory,
   } = useAiHistory();
   const {
@@ -445,6 +447,10 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
   const [garbageSyncBanner, setGarbageSyncBanner] = useState<string | null>(null);
   const [profileSyncBanner, setProfileSyncBanner] = useState<{ variant: 'success' | 'warning' | 'danger'; text: string } | null>(null);
   const [profileSyncBusy, setProfileSyncBusy] = useState(false);
+  const [restoreAllBusy, setRestoreAllBusy] = useState(false);
+  const [restoreAllBanner, setRestoreAllBanner] = useState<{
+    variant: 'success' | 'warning' | 'danger'; text: string;
+  } | null>(null);
   const [isSensitiveBackupModalVisible, setIsSensitiveBackupModalVisible] = useState(false);
   const [isSavingSensitiveBackup, setIsSavingSensitiveBackup] = useState(false);
   const [isDocumentSummaryModalVisible, setIsDocumentSummaryModalVisible] = useState(false);
@@ -1353,6 +1359,41 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
     }
   };
 
+  const handleRestoreAll = async () => {
+    if (!user || restoreAllBusy) return;
+    const confirmed = await confirmPrivacyAction(
+      'Restore enabled cloud backups?',
+      'Cloud copies in enabled categories will be downloaded to this device. Matching local values may be replaced. Categories without a cloud copy stay as they are. Sensitive categories require their backup switches to be on.',
+      'Restore enabled backups',
+    );
+    if (!confirmed) return;
+    setRestoreAllBusy(true);
+    setRestoreAllBanner(null);
+    try {
+      const result = await restoreAllEnabledBackups();
+      const restored = result.categories.filter((item) => item.status === 'restored');
+      const failed = result.categories.filter((item) => item.status === 'failed');
+      const skipped = result.categories.filter((item) => item.status === 'skipped');
+      await Promise.all([
+        reload(), reloadAiSettings(), reloadReminderSettings(), reloadAiHistory(),
+        reloadCloudSyncSettings(), refreshExpenseSync(), refreshSavedPhraseSync(), refreshGarbageSync(),
+      ]);
+      if (result.error) throw new Error(result.error);
+      const details = result.categories
+        .map((item) => `${item.category}: ${item.status}${item.detail ? ` (${item.detail})` : ''}`)
+        .join('; ');
+      setRestoreAllBanner({
+        variant: failed.length ? 'danger' : restored.length ? 'success' : 'warning',
+        text: `${restored.length} restored, ${skipped.length} skipped, ${failed.length} failed. ${details}`,
+      });
+    } catch (error) {
+      setRestoreAllBanner({ variant: 'danger',
+        text: error instanceof Error ? error.message : 'Cloud backups could not be restored.' });
+    } finally {
+      setRestoreAllBusy(false);
+    }
+  };
+
   const handleToggleSavedPhraseSync = async (enabled: boolean) => {
     setSavedPhraseSyncBanner(null);
 
@@ -1831,6 +1872,18 @@ export function SettingsScreen({ view = 'home' }: { view?: SettingsView }) {
             title="Cloud Sync"
             description="Choose which local data to back up to your account. Sync is manual."
           >
+            <AppCard style={styles.settingsCard}>
+              <Text style={styles.cardTitle}>Restore enabled backups</Text>
+              <Text style={styles.helperText}>
+                Download cloud copies for the categories you enabled. This action does not upload local data.
+              </Text>
+              <AppButton fullWidth variant="outline" loading={restoreAllBusy}
+                disabled={!user} onPress={() => void handleRestoreAll()}>
+                Restore all enabled backups
+              </AppButton>
+              {restoreAllBanner ? <InfoBanner variant={restoreAllBanner.variant}
+                title="Restore results" description={restoreAllBanner.text} /> : null}
+            </AppCard>
             <AppCard style={styles.settingsCard}>
               {profileSyncBanner ? (
                 <InfoBanner variant={profileSyncBanner.variant} title="Profile and settings backup" description={profileSyncBanner.text} />

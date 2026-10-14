@@ -38,9 +38,8 @@ function isExpenseSyncEnabled(settings: CloudSyncSettings) {
   return settings.enabled && settings.syncExpenses;
 }
 
-function toCloudRow(expense: Expense, userId: string): CloudExpenseRow {
+export function toCloudRow(expense: Expense, userId: string): Omit<CloudExpenseRow, 'id'> {
   return {
-    id: expense.id,
     user_id: userId,
     title: expense.title,
     amount_yen: expense.amountYen,

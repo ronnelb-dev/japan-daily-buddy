@@ -165,9 +165,8 @@ function normalizeCloudRow(row: CloudDocumentSummaryRow): SavedDocumentSummary |
   ])[0] ?? null;
 }
 
-function toCloudRow(summary: SavedDocumentSummary, userId: string): CloudDocumentSummaryRow {
+export function toCloudRow(summary: SavedDocumentSummary, userId: string): Omit<CloudDocumentSummaryRow, 'id'> {
   return {
-    id: summary.id,
     user_id: userId,
     local_id: summary.id,
     document_type: summary.documentType,
